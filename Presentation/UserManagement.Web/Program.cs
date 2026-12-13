@@ -1,23 +1,11 @@
 using UserManagement.Web.Endpoints;
 
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.Extensions.Options;
 using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOptions<ForwardedHeadersOptions>()
-  .Configure<IConfiguration>((options, configuration) =>
-  {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.ForwardLimit = 1;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
-    foreach (var address in configuration.GetSection("Web:TrustedProxies").Get<string[]>() ?? [])
-    {
-      options.KnownProxies.Add(IPAddress.Parse(address));
-    }
-  });
+builder.Services.PostConfigure<ForwardedHeadersOptions>(options => options.ForwardedHeaders = ForwardedHeaders.None);
 
 builder.Services
   .AddRazorComponents()
@@ -37,10 +25,23 @@ if (app.Configuration.GetValue<bool>("FORWARDEDHEADERS_ENABLED") ||
   throw new InvalidOperationException("Configure Web:TrustedProxies instead of enabling unrestricted forwarded headers.");
 }
 
-if (app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value.KnownProxies.Count > 0)
+var trustedProxies = app.Configuration.GetSection("Web:TrustedProxies").Get<string[]>() ?? [];
+if (trustedProxies.Length > 0)
 {
+  var options = new ForwardedHeadersOptions
+  {
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = 1
+  };
+  options.KnownIPNetworks.Clear();
+  options.KnownProxies.Clear();
+  foreach (var address in trustedProxies)
+  {
+    options.KnownProxies.Add(IPAddress.Parse(address));
+  }
+
   app.UseWhen(context => context.Connection.RemoteIpAddress is not null,
-    forwarded => forwarded.UseForwardedHeaders());
+    forwarded => forwarded.UseForwardedHeaders(options));
 }
 
 if (!app.Environment.IsDevelopment())

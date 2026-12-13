@@ -1,5 +1,6 @@
 ﻿using UserManagement.Application.Features.Users.Commands.Add;
 using UserManagement.Application.Features.Users.Commands.Delete;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 
 namespace UserManagement.Web.DependencyInjection;
@@ -22,14 +23,17 @@ public static class ServiceCollectionExtensions
           options.Events.OnValidatePrincipal = async context =>
           {
             var session = context.HttpContext.RequestServices.GetRequiredService<CurrentUserSession>();
+            var request = context.HttpContext.Request;
+            var activity = HttpMethods.IsGet(request.Method) &&
+              !request.Path.StartsWithSegments("/_blazor", StringComparison.OrdinalIgnoreCase) &&
+              context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAuthorizeData>() is not null;
             if (context.Principal is not null &&
-                await session.ValidateAsync(context.Principal, activity: true, context.HttpContext.RequestAborted))
+                await session.ValidateAsync(context.Principal, activity, request.HttpContext.RequestAborted))
             {
               return;
             }
 
             context.RejectPrincipal();
-            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
           };
         });
 
