@@ -1,4 +1,6 @@
 ﻿@page "/users/{UserId:guid}"
+@attribute [Authorize]
+@using UserManagement.Application.Abstractions.Persistence
 
 <h3>User details</h3>
 
@@ -17,6 +19,7 @@ else if (model is not null)
                      BirthDateChanged="OnBirthDateChanged"
                      FullName="@FullName"
                      IsSaving="isSaving"
+                     CanSave="@(profileVersion is not null)"
                      SaveMessage="@SaveMessage"
                      SaveError="@SaveError"
                      OnBack="GoBack"
@@ -27,6 +30,7 @@ else if (model is not null)
     [Parameter] public Guid UserId { get; set; }
 
     private UserViewModel? model;
+    private string? profileVersion;
     private DateTime birthDate;
 
     private bool isLoading = true;
@@ -58,6 +62,7 @@ else if (model is not null)
             if (result.IsSuccess && result.Value is not null)
             {
                 model = result.Value.ToUserModel();
+                profileVersion = result.Value.ProfileVersion;
                 birthDate = model.BirthDate.ToDateTime(TimeOnly.MinValue);
             }
             else
@@ -65,9 +70,9 @@ else if (model is not null)
                 errorMessage = result.Error?.Message ?? "User not found.";
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {
-            errorMessage = ex.Message;
+            errorMessage = "User data could not be loaded.";
         }
         finally
         {
@@ -83,27 +88,46 @@ else if (model is not null)
 
     private async Task UpdateAsync()
     {
-        if (model is null) return;
+        if (model is null || profileVersion is null) return;
 
         isSaving = true;
         SaveError = null;
         SaveMessage = null;
 
-        var birthDateOnly = DateOnly.FromDateTime(birthDate);
-        var cmd = model.ToUpdateUserCommand(birthDateOnly);
-
-        var result = await Mediator.Send(cmd);
-
-        if (result.IsSuccess)
+        try
         {
-            SaveMessage = "Saved successfully.";
+            var birthDateOnly = DateOnly.FromDateTime(birthDate);
+            var cmd = model.ToUpdateUserCommand(birthDateOnly) with { ExpectedProfileVersion = profileVersion };
+            var result = await Mediator.Send(cmd);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                profileVersion = result.Value.ProfileVersion;
+                model.Password = string.Empty;
+                SaveMessage = "Saved successfully.";
+            }
+            else
+            {
+                SaveError = result.Error?.Message ?? "Save failed.";
+            }
         }
-        else
+        catch (UserAuditWriteException ex)
         {
-            SaveError = result.Error?.Message ?? "Save failed.";
+            model.Password = string.Empty;
+            profileVersion = null;
+            SaveError = ex.Message + " Reload the profile before editing again.";
         }
-
-        isSaving = false;
+        catch (FormatException)
+        {
+            SaveError = "User data could not be saved in the current CSV format.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SaveError = "User data is temporarily unavailable. Reload the page before retrying.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
     }
 
     private Task GoBack()

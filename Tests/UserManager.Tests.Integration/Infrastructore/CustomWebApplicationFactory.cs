@@ -1,32 +1,30 @@
-﻿namespace UserManager.Tests.Integration.Infrastructore;
+﻿using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
 
-[Collection(ApiCollection.Name)]
-public class CustomWebApplicationFactory : WebApplicationFactory<WebAssemblyMarker>
+namespace UserManager.Tests.Integration.Infrastructore;
+
+public class CustomWebApplicationFactory(
+  string dataDirectory,
+  string environmentName = "Test") : WebApplicationFactory<WebAssemblyMarker>
 {
-  protected override async void ConfigureWebHost(IWebHostBuilder builder)
+  protected override void ConfigureWebHost(IWebHostBuilder builder)
   {
-    builder.UseEnvironment("Test");
+    if (!Path.IsPathFullyQualified(dataDirectory))
+      throw new ArgumentException("Integration tests require an absolute data directory.", nameof(dataDirectory));
 
-    builder.ConfigureTestServices(services =>
+    builder.UseEnvironment(environmentName);
+    builder.ConfigureAppConfiguration((_, configuration) =>
     {
-      services.PostConfigure<FileDbOptions>(o =>
+      configuration.AddInMemoryCollection(new Dictionary<string, string?>
       {
-        o.Delimiter = ";";
-        o.Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-
-        o.CredentialsPath = "App_Data_Test/credentials.csv";
-        o.UsersPath = "App_Data_Test/users.csv";
-        o.UserAuditPath = "App_Data_Test/user_audit.csv";
+        ["FileDb:Delimiter"] = ";",
+        ["FileDb:Encoding"] = "utf-8",
+        ["FileDb:CredentialsPath"] = Path.Combine(dataDirectory, "credentials.csv"),
+        ["FileDb:UsersPath"] = Path.Combine(dataDirectory, "users.csv"),
+        ["FileDb:UserAuditPath"] = Path.Combine(dataDirectory, "user_audit.csv")
       });
-
-      services.AddAuthentication(options =>
-      {
-        options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
-        options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
-      })
-      .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
-
-      services.AddAuthorization();    
     });
+    builder.ConfigureTestServices(services =>
+      services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDirectory, "key-ring"))));
   }
 }

@@ -1,36 +1,54 @@
-﻿namespace UserManagement.Infrastructure.Persistence.Context;
+namespace UserManagement.Infrastructure.Persistence.Context;
 
 internal class FileDbContext(
-  IOptions<FileDbOptions> _options, 
-  CredentialsCsvSerializer _credentialsSerializer, 
-  UsersCsvSerializer _userSerializer, 
+  IOptions<FileDbOptions> _options,
+  CredentialsCsvSerializer _credentialsSerializer,
+  UsersCsvSerializer _userSerializer,
   AuditCsvSerializer _auditSerializer) : IFileDbContext
 {
-  /// <summary>
-  /// Ensures thread-safe, atomic access to the file-based storage by allowing only one concurrent
-  /// read/write operation at a time. This prevents race conditions during the typical
-  /// read-modify-write workflow (e.g., two requests overwriting each other’s changes), keeps
-  /// multiple related files (credentials/users/audit) consistent within a single update, and avoids
-  /// partially written or interleaved file content under concurrent requests. Using SemaphoreSlim
-  /// enables asynchronous waiting (WaitAsync) without blocking threads and supports cancellation.
-  /// </summary>
+  // The singleton gate covers recovery, reads and writes in this process.
   private readonly SemaphoreSlim _lock = new(1, 1);
+  private readonly FileDbPairWrite _pairWrite = new(_options.Value);
 
   public async Task AppendAuditAsync(UserAuditRecord entry, CancellationToken ct)
   {
     await _lock.WaitAsync(ct);
     try
     {
-      EnsureDirectory(_options.Value.UserAuditPath);
+      var path = _options.Value.UserAuditPath;
+      var line = _auditSerializer.SerializeLine(entry);
+      FileDbPairWrite.RequireDirectPath(path);
+      Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
 
-      if (!File.Exists(_options.Value.UserAuditPath))
+      var exists = File.Exists(path);
+      var mode = exists ? FileMode.Open : FileMode.CreateNew;
+      var header = _auditSerializer.SerializeHeaderOnly();
+      var encoding = _options.Value.Encoding;
+      await using var file = new FileStream(path, mode, FileAccess.ReadWrite, FileShare.Read,
+        bufferSize: 4096, FileOptions.Asynchronous);
+      if (exists)
       {
-        var headerOnly = _auditSerializer.SerializeHeaderOnly();
-        await File.WriteAllTextAsync(_options.Value.UserAuditPath, headerOnly, _options.Value.Encoding, ct);
+        using var reader = new StreamReader(file, encoding, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        var storedHeader = await reader.ReadLineAsync(ct);
+        if (!header.TrimEnd('\n').Equals(storedHeader, StringComparison.OrdinalIgnoreCase))
+          throw new FormatException("Invalid audit file header.");
+
+        encoding = reader.CurrentEncoding;
+        var newline = encoding.GetBytes("\n");
+        var tail = new byte[newline.Length];
+        file.Seek(-newline.Length, SeekOrigin.End);
+        await file.ReadExactlyAsync(tail, ct);
+        if (!tail.AsSpan().SequenceEqual(newline))
+          throw new FormatException("The audit file ends with an incomplete row.");
+      }
+      else
+      {
+        line = header + line;
       }
 
-      var line = _auditSerializer.SerializeLine(entry);
-      await File.AppendAllTextAsync(_options.Value.UserAuditPath, line, _options.Value.Encoding, ct);
+      file.Seek(0, SeekOrigin.End);
+      await using var writer = new StreamWriter(file, encoding, leaveOpen: true);
+      await writer.WriteAsync(line.AsMemory(), ct);
     }
     finally
     {
@@ -38,26 +56,40 @@ internal class FileDbContext(
     }
   }
 
-  public Task<IReadOnlyList<CredentialRecord>> ReadCredentialsAsync(CancellationToken ct) => ReadAsync(_options.Value.CredentialsPath, _credentialsSerializer, ct);
+  public Task<IReadOnlyList<CredentialRecord>> ReadCredentialsAsync(CancellationToken ct)
+    => WithLockAsync(() => ReadAsync(_options.Value.CredentialsPath, _credentialsSerializer, ct), ct);
 
-  public Task<IReadOnlyList<UserProfileRecord>> ReadUsersAsync(CancellationToken ct) => ReadAsync(_options.Value.UsersPath, _userSerializer, ct);
+  public Task<IReadOnlyList<UserProfileRecord>> ReadUsersAsync(CancellationToken ct)
+    => WithLockAsync(() => ReadAsync(_options.Value.UsersPath, _userSerializer, ct), ct);
 
-  public async Task<TResult> WithWriteLockAsync<TResult>(Func<FileDbState, Task<TResult>> action, CancellationToken ct)
+  public Task<FileDbState> ReadStateAsync(CancellationToken ct)
+    => WithLockAsync(() => ReadStateUnlockedAsync(ct), ct);
+
+  public Task<TResult> WithWriteLockAsync<TResult>(Func<FileDbState, Task<TResult>> action, CancellationToken ct)
+    => WithLockAsync(async () =>
+    {
+      var original = await ReadStateUnlockedAsync(ct);
+      var state = new FileDbState(original.Credentials.ToList(), original.Users.ToList());
+      var result = await action(state);
+      if (!original.Credentials.SequenceEqual(state.Credentials) || !original.Users.SequenceEqual(state.Users))
+      {
+        var credentials = Encode(_credentialsSerializer.Serialize(state.Credentials));
+        var users = Encode(_userSerializer.Serialize(state.Users));
+        await _pairWrite.SaveAsync(credentials, users, ct);
+      }
+
+      return result;
+    }, ct);
+
+  private async Task<TResult> WithLockAsync<TResult>(Func<Task<TResult>> action, CancellationToken ct)
   {
     await _lock.WaitAsync(ct);
     try
     {
-      var creds = (await ReadAsyncUnlocked(_options.Value.CredentialsPath, _credentialsSerializer, ct)).ToList();
-      var users = (await ReadAsyncUnlocked(_options.Value.UsersPath, _userSerializer, ct)).ToList();
-
-      var state = new FileDbState(creds, users);
-
-      var result = await action(state);
-
-      await WriteAsyncUnlocked(_options.Value.CredentialsPath, _credentialsSerializer, state.Credentials, ct);
-      await WriteAsyncUnlocked(_options.Value.UsersPath, _userSerializer, state.Users, ct);
-
-      return result;
+      // A published marker must be resolved even if the request is cancelled during recovery.
+      await _pairWrite.RecoverAsync();
+      ct.ThrowIfCancellationRequested();
+      return await action();
     }
     finally
     {
@@ -65,73 +97,35 @@ internal class FileDbContext(
     }
   }
 
-  public Task WriteCredentialsAsync(IEnumerable<CredentialRecord> items, CancellationToken ct) => WriteAsync(_options.Value.CredentialsPath, _credentialsSerializer, items, ct);
-
-  public Task WriteUsersAsync(IEnumerable<UserProfileRecord> items, CancellationToken ct) => WriteAsync(_options.Value.UsersPath, _userSerializer, items, ct);
-
-
-  private async Task<IReadOnlyList<T>> ReadAsyncUnlocked<T>(string path, ICsvSerializer<T> serializer, CancellationToken ct)
-  {
-    EnsureDirectory(path);
-
-    if (!File.Exists(path))
-    {
-      var headerOnly = serializer.SerializeHeaderOnly();
-      await File.WriteAllTextAsync(path, headerOnly, _options.Value.Encoding, ct);
-      return Array.Empty<T>();
-    }
-
-    var content = await File.ReadAllTextAsync(path, _options.Value.Encoding, ct);
-    return serializer.Deserialize(content);
-  }
-
-  private static void EnsureDirectory(string filePath)
-  {
-    var dir = Path.GetDirectoryName(filePath);
-    if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
-      Directory.CreateDirectory(dir);
-  }
-
-  private async Task WriteAsyncUnlocked<T>(string path, ICsvSerializer<T> serializer, IEnumerable<T> items, CancellationToken ct)
-  {
-    EnsureDirectory(path);
-
-    var temp = path + ".tmp";
-    var bak = path + ".bak";
-
-    var content = serializer.Serialize(items);
-
-    await File.WriteAllTextAsync(temp, content, _options.Value.Encoding, ct);
-
-    if (File.Exists(path))
-      File.Copy(path, bak, overwrite: true);
-
-    File.Move(temp, path, overwrite: true);
-  }
+  private async Task<FileDbState> ReadStateUnlockedAsync(CancellationToken ct)
+    => new(
+      (await ReadAsync(_options.Value.CredentialsPath, _credentialsSerializer, ct)).ToList(),
+      (await ReadAsync(_options.Value.UsersPath, _userSerializer, ct)).ToList());
 
   private async Task<IReadOnlyList<T>> ReadAsync<T>(string path, ICsvSerializer<T> serializer, CancellationToken ct)
   {
-    await _lock.WaitAsync(ct);
+    string content;
     try
     {
-      return await ReadAsyncUnlocked(path, serializer, ct);
+      content = await File.ReadAllTextAsync(path, _options.Value.Encoding, ct);
     }
-    finally
+    catch (FileNotFoundException)
     {
-      _lock.Release();
+      return Array.Empty<T>();
     }
+    catch (DirectoryNotFoundException)
+    {
+      return Array.Empty<T>();
+    }
+
+    return serializer.Deserialize(content);
   }
 
-  private async Task WriteAsync<T>(string path, ICsvSerializer<T> serializer, IEnumerable<T> items, CancellationToken ct)
+  private byte[] Encode(string content)
   {
-    await _lock.WaitAsync(ct);
-    try
-    {
-      await WriteAsyncUnlocked(path, serializer, items, ct);
-    }
-    finally
-    {
-      _lock.Release();
-    }
+    var encoding = _options.Value.Encoding;
+    var bytes = encoding.GetBytes(content);
+    var preamble = encoding.GetPreamble();
+    return preamble.Length == 0 ? bytes : [.. preamble, .. bytes];
   }
 }

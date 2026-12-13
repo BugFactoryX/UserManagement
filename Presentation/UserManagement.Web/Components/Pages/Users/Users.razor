@@ -1,4 +1,6 @@
 ﻿@page "/users"
+@attribute [Authorize]
+@using UserManagement.Application.Abstractions.Persistence
 
 <ErrorBoundary @ref="_eb">
     <ChildContent>
@@ -24,10 +26,9 @@
         }
     </ChildContent>
 
-    <ErrorContent Context="ex">
+    <ErrorContent>
         <div style="padding:12px;border:1px solid #c00;">
-            <b>Error:</b> @ex.GetType().Name<br />
-            @ex.Message
+            Unable to display users.
         </div>
 
         <button @onclick="Recover">Try again</button>
@@ -60,14 +61,23 @@
         isLoading = true;
         errorMessage = null;
 
-        var result = await Mediator.Send(new GetUsersQuery());
-
-        if (result.IsSuccess && result.Value is not null)
-            users = result.Value.ToUserModels();
-        else
-            errorMessage = result.Error?.Message ?? "Unable to load users.";
-
-        isLoading = false;
+        try
+        {
+            var result = await Mediator.Send(new GetUsersQuery());
+            if (result.IsSuccess && result.Value is not null)
+                users = result.Value.ToUserModels();
+            else
+                errorMessage = result.Error?.Message ?? "Unable to load users.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            users = Array.Empty<UserGridViewModel>();
+            errorMessage = "Unable to load users. Try Refresh again when storage is available.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
     }
 
     private void GoToDetails(UserGridViewModel model)
@@ -94,15 +104,27 @@
 
         var id = _pendingDelete.UserId;
 
-        var result = await Mediator.Send(new DeleteUserCommand(id));
-        if (result.IsSuccess && result.Value)
+        try
         {
-            errorMessage = null;
+            var result = await Mediator.Send(new DeleteUserCommand(id));
+            if (result.IsSuccess && result.Value)
+            {
+                errorMessage = null;
+                users = users.Where(x => x.UserId != id).ToList();
+            }
+            else
+            {
+                errorMessage = result.Error?.Message ?? "Delete failed.";
+            }
+        }
+        catch (UserAuditWriteException ex)
+        {
+            errorMessage = ex.Message;
             users = users.Where(x => x.UserId != id).ToList();
         }
-        else
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {
-            errorMessage = result.Error?.Message ?? "Delete failed.";
+            errorMessage = "User data could not be deleted. Reload the list before retrying.";
         }
 
         _pendingDelete = null;

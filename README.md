@@ -1,75 +1,28 @@
-﻿# UserManagement
+# UserManagement
 
-> A Blazor Server (.NET 10) demo / proof-of-concept application showcasing modern user management with clean architecture.
+UserManagement is a .NET 10 Blazor Interactive Server demo and training app. It demonstrates cookie sign-in and sign-out, user listing, creation, editing and deletion, and XML export. The UI uses Telerik, the application uses CQRS with MediatR and FluentValidation, and Infrastructure handles CSV persistence, audit records and startup seeding.
 
----
+## Local development
 
-## 🧭 Overview
+Use the .NET 10 SDK or another SDK that supports `net10.0`. Restore requires access to the Telerik packages through an authorized package source or local cache. For Telerik activation, use the license mechanism documented by the vendor. [Telerik NuGet setup](https://www.telerik.com/blazor-ui/documentation/installation/nuget) · [Telerik licensing](https://www.telerik.com/blazor-ui/documentation/installation/license-key)
 
-**UserManagement** is a Blazor Server–based (**Interactive Server**) .NET 10 application that demonstrates  
-**user authentication, listing, editing, and deletion** using a modern, maintainable architecture.
+From the repository root, run the Web project with the local HTTP profile and open `http://localhost:5190`.
 
-This project is intentionally a **pet project / training app**, built as a **technology reference and showcase**.
-
-### 🎯 Focus areas
-- **Telerik UI for Blazor** – professional UI components
-- **CQRS + MediatR** – clear separation of commands and queries
-- **FluentValidation** – centralized validation pipeline
-- **FileDb (CSV)** – lightweight persistence with audit logging
-
-- ### ✨ Recent updates
-- **SignalR-based rendering** via **Interactive Server** render mode.
-- **Authentication** handled through a **JavaScript HTTP endpoint** that manages user cookies.
-
-```razor
-<TelerikRootComponent>
-    <Routes @rendermode="InteractiveServer" />
-</TelerikRootComponent>
-```
----
-
-## 🧱 Technology stack
-
-| Area | Technology |
-|-----|-----------|
-| Framework | **.NET 10** (`net10.0`) |
-| UI | **Blazor Web App (Server / Interactive)** |
-| Architecture | **CQRS + MediatR** |
-| Validation | **FluentValidation** |
-| UI Library | **Telerik UI for Blazor** |
-| Persistence | **FileDb (CSV)** |
-
----
-
-## 🗂️ Project structure
-
-```text
-UserManagement
-├─ Core
-│  ├─ UserManagement.Domain          # Domain entities (User, Profile, Credential, Audit)
-│  └─ UserManagement.Application     # CQRS, use cases, validations, pipeline
-├─ Infrastructure
-│  └─ UserManagement.Infrastructure  # FileDb (CSV), audit, seeding
-└─ Presentation
-   └─ UserManagement.Web             # Blazor UI + Telerik components
-├─ Tests
-│  └─ UserManager.Tests.Integration  # Integration tests (ASP.NET Core hosting)
+```shell
+dotnet run --project Presentation/UserManagement.Web/UserManagement.Web.csproj --launch-profile http
 ```
 
----
+The Development profile uses CSV files under `App_Data/` relative to the Web output. Use disposable data for local runs. The [build and test commands](AGENTS.md#build-test-and-code-review) cover the solution and the xUnit integration project. See the [configuration and test data paths](docs/architecture.md#configuration-and-local-data) before running against local data.
 
-## ✅ Integration tests
+## Project documentation
 
-This project includes an **integration test suite** in `Tests/UserManager.Tests.Integration`, built with  
-**xUnit** and **Microsoft.AspNetCore.Mvc.Testing** to validate end-to-end behavior of the Blazor Server app.
+- [Architecture and project dependencies](docs/architecture.md)
+- [Repository instructions for implementation and review](AGENTS.md)
+- [Engineering guidelines](docs/engineering-guidelines.md)
+- [Coding agent setup and compatibility](docs/agent-compatibility.md)
 
-**Run tests**
-```bash
-dotnet test Tests/UserManager.Tests.Integration
-```
----
+## Potential future additions
 
-## 💡 Potential future additions
 - **Role-based authorization (RBAC)** and policy-based access control
 - **Refresh token rotation** and stronger session security practices
 - **Audit trail UI** for browsing historical actions

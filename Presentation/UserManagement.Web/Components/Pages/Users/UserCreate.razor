@@ -1,4 +1,5 @@
 ﻿@page "/users/new"
+@attribute [Authorize]
 @using UserManagement.Application.Features.Users.Commands.Add
 @using UserManagement.Web.Models
 @using UserManagement.Web.Mapper
@@ -68,6 +69,14 @@
             }
 
             SaveError = result.Error?.Message ?? "Create failed.";
+        }
+        catch (FormatException)
+        {
+            SaveError = "User data could not be saved in the current CSV format.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SaveError = "User data is temporarily unavailable. Reload the page before retrying.";
         }
         finally
         {

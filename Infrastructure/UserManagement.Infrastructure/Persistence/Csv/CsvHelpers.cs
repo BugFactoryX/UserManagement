@@ -25,4 +25,19 @@ internal static class CsvHelpers
          || line.StartsWith("AuditId", StringComparison.OrdinalIgnoreCase);
 
   internal static string NormalizeCell(string s) => s.Trim();
+
+  internal static string JoinRow(string delimiter, params string[] cells)
+  {
+    foreach (var cell in cells)
+    {
+      if (cell.Contains(delimiter, StringComparison.Ordinal) || cell.IndexOfAny(['\r', '\n']) >= 0)
+        throw new FormatException("A value contains a delimiter or line break unsupported by FileDb CSV.");
+    }
+
+    var row = string.Join(delimiter, cells);
+    if (delimiter.Length > 1 && !row.Split(delimiter).SequenceEqual(cells))
+      throw new FormatException("A value overlaps the configured FileDb CSV delimiter.");
+
+    return row + "\n";
+  }
 }

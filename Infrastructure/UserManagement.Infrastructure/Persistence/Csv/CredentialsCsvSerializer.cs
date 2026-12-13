@@ -4,6 +4,7 @@ internal class CredentialsCsvSerializer: ICsvSerializer<CredentialRecord>
 {
   private readonly string _delimiter;
   public CredentialsCsvSerializer(string delimiter) => _delimiter = delimiter;
+  private string Header => string.Join(_delimiter, "UserId", "UserName", "PasswordHash");
 
   public IReadOnlyList<CredentialRecord> Deserialize(string content)
   {
@@ -12,14 +13,17 @@ internal class CredentialsCsvSerializer: ICsvSerializer<CredentialRecord>
 
     foreach (var line in CsvHelpers.Lines(content))
     {
-      if (line.StartsWith("UserId", StringComparison.OrdinalIgnoreCase))
+      if (line.Equals(Header, StringComparison.OrdinalIgnoreCase))
         continue;
 
       var p = line.Split(_delimiter);
-      if (p.Length < 3) throw new FormatException($"Invalid credentials line: '{line}'");
+      if (p.Length != 3 || !Guid.TryParse(p[0], out var userId))
+      {
+        throw new FormatException("Invalid credentials row.");
+      }
 
       list.Add(new CredentialRecord(
-          Guid.Parse(CsvHelpers.NormalizeCell(p[0])),
+          userId,
           CsvHelpers.NormalizeCell(p[1]),
           CsvHelpers.NormalizeCell(p[2])
       ));
@@ -30,14 +34,14 @@ internal class CredentialsCsvSerializer: ICsvSerializer<CredentialRecord>
   public string Serialize(IEnumerable<CredentialRecord> items)
   {
     var sb = new System.Text.StringBuilder();
-    sb.AppendLine("UserId;UserName;PasswordHash");
+    sb.AppendLine(Header);
     foreach (var x in items)
       sb.Append(SerializeLine(x));
     return sb.ToString();
   }
 
-  public string SerializeHeaderOnly() => "UserId;UserName;PasswordHash\n";
+  public string SerializeHeaderOnly() => Header + "\n";
 
   public string SerializeLine(CredentialRecord item)
-      => $"{item.UserId};{item.UserName};{item.PasswordHash}\n";
+      => CsvHelpers.JoinRow(_delimiter, item.UserId.ToString(), item.UserName, item.PasswordHash);
 }

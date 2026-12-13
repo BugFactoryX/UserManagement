@@ -1,21 +1,20 @@
 ﻿namespace UserManagement.Infrastructure.SeedGenerators;
 
 internal sealed class SeedDataHostedService(
-   IServiceScopeFactory _scopeFactory) : IHostedService
+  IServiceScopeFactory scopeFactory, bool seedDemoUsers) : IHostedService
 {
   public async Task StartAsync(CancellationToken cancellationToken)
   {
-    try
+    await using var scope = scopeFactory.CreateAsyncScope();
+    if (seedDemoUsers)
     {
-      using var scope = _scopeFactory.CreateScope();
       var seedGenerator = scope.ServiceProvider.GetRequiredService<ISeedGenerator>();
       await seedGenerator.SeedAsync(cancellationToken);
     }
-    catch (Exception ex)
+    else
     {
-      //ToDoo: Implement proper logging
-      string message = ex.Message;
-      throw;
+      var context = scope.ServiceProvider.GetRequiredService<IFileDbContext>();
+      await context.ReadStateAsync(cancellationToken);
     }
   }
 

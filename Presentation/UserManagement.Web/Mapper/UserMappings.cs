@@ -21,7 +21,6 @@ public static class UserMappings
       Email = src.Email,
       FirstName = src.FirstName,
       LastName = src.LastName,
-      Password = src.Password,
       BirthDate = src.BirthDate,
       BirthPlace = src.BirthPlace,
       City = src.City,

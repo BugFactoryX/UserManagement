@@ -12,9 +12,7 @@
                             : "Anonymous")
                     </span>
         
-                    <TelerikButton OnClick="@(() => Nav.NavigateTo("/logout", forceLoad: true))">
-                        Logout
-                    </TelerikButton>
+                    <a class="btn btn-outline-secondary" href="/logout" data-enhance-nav="false">Logout</a>
                 </Authorized>
         
                 <NotAuthorized>

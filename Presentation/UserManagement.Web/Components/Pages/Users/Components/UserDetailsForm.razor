@@ -43,7 +43,7 @@
             </div>
             <div>
                 <label>Password</label>
-                <TelerikTextBox @bind-Value="Model.Password" />
+                <TelerikTextBox @bind-Value="Model.Password" Password="true" AutoComplete="new-password" />
                 @FieldErrors("Password")
             </div>
         </div>
@@ -76,7 +76,7 @@
 
             <TelerikButton ThemeColor="ThemeColor.Success"
                            OnClick="@(() => OnSave.InvokeAsync())"
-                           Enabled="@(!IsSaving)">
+                           Enabled="@(!IsSaving && CanSave)">
                 @(IsSaving ? "Saving..." : PrimaryButtonText)
             </TelerikButton>
         </div>
@@ -102,6 +102,7 @@
     [Parameter] public string FullName { get; set; } = string.Empty;
 
     [Parameter] public bool IsSaving { get; set; }
+    [Parameter] public bool CanSave { get; set; } = true;
     [Parameter] public string? SaveMessage { get; set; }
     [Parameter] public string? SaveError { get; set; }
 

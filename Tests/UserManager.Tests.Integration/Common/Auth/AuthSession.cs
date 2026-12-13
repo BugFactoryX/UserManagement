@@ -1,14 +1,17 @@
 ﻿namespace UserManager.Tests.Integration.Common.Auth;
 
+using Microsoft.Net.Http.Headers;
+
 public static class AuthSession
 {
-  public static async Task SignInAsAdminAsync(HttpClient client, CancellationToken cancellationToken = default)
+  public static async Task<string> SignInAsTestUserAsync(HttpClient client)
   {
-    var api = new LoginApi(client);
+    using var response = await new LoginApi(client).SingInAsync(LoginRequests.Valid());
+    Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+    Assert.Equal("/users", response.Headers.Location?.OriginalString);
 
-    var response = await api.SingInAsync(LoginRequests.AdminCredentials());
-
-    if ((int)response.StatusCode is < 300 or >= 400)
-      response.EnsureSuccessStatusCode();
+    var cookies = SetCookieHeaderValue.ParseList(response.Headers.GetValues(HeaderNames.SetCookie).ToList());
+    var cookie = Assert.Single(cookies, value => value.Name.Value == ".AspNetCore.Cookies");
+    return $"{cookie.Name}={cookie.Value}";
   }
 }

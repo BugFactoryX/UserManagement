@@ -9,7 +9,7 @@ builder.Services
 builder.Services.AddTelerikBlazor();
 
 builder.Services.AddWeb(builder.Configuration);
-builder.Services.AddInfrastructor(builder.Configuration);
+builder.Services.AddInfrastructor(builder.Configuration, seedDemoUsers: builder.Environment.IsDevelopment());
 builder.Services.AddApplication(builder.Configuration);
 
 var app = builder.Build();

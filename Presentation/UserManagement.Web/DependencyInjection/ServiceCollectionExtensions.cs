@@ -1,4 +1,7 @@
-﻿namespace UserManagement.Web.DependencyInjection;
+﻿using UserManagement.Application.Features.Users.Commands.Add;
+using UserManagement.Application.Features.Users.Commands.Delete;
+
+namespace UserManagement.Web.DependencyInjection;
 
 public static class ServiceCollectionExtensions
 {
@@ -19,6 +22,19 @@ public static class ServiceCollectionExtensions
     services.AddCascadingAuthenticationState();
 
     services.AddScoped<IWebAuthService, WebCookieAuthService>();
+
+    AddAuthorizedUserRequest<GetUsersQuery, IReadOnlyList<GetUsersResponse>>(services);
+    AddAuthorizedUserRequest<GetUserByIdQuery, GetUserByIdResponse>(services);
+    AddAuthorizedUserRequest<ExportUsersXmlQuery, ExportFileResult>(services);
+    AddAuthorizedUserRequest<AddUserCommand, AddUserResponse>(services);
+    AddAuthorizedUserRequest<UpdateUserCommand, UpdateUserResponse>(services);
+    AddAuthorizedUserRequest<DeleteUserCommand, bool>(services);
     return services;
+  }
+
+  private static void AddAuthorizedUserRequest<TRequest, TValue>(IServiceCollection services)
+    where TRequest : IRequest<Result<TValue>>
+  {
+    services.AddTransient<IPipelineBehavior<TRequest, Result<TValue>>, UserManagementAuthorizationBehavior<TRequest, TValue>>();
   }
 }

@@ -59,7 +59,12 @@ public class PasswordHasher : IPasswordHasher
       salt = Convert.FromBase64String(parts[2]);
       expected = Convert.FromBase64String(parts[3]);
     }
-    catch
+    catch (FormatException)
+    {
+      return false;
+    }
+
+    if (salt.Length != SaltSize || expected.Length != KeySize)
     {
       return false;
     }
@@ -69,7 +74,7 @@ public class PasswordHasher : IPasswordHasher
       salt: salt,
       iterations: iterations,
       hashAlgorithm: HashAlgorithmName.SHA256,
-      outputLength: expected.Length);
+      outputLength: KeySize);
 
     return CryptographicOperations.FixedTimeEquals(actual, expected);
   }

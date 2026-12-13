@@ -4,6 +4,8 @@ internal class AuditCsvSerializer : ICsvSerializer<UserAuditRecord>
 {
   private readonly string _delimiter;
   public AuditCsvSerializer(string delimiter) => _delimiter = delimiter;
+  private string Header => string.Join(_delimiter, "AuditId", "UserId", "ChangedAtUtc", "ChangedByUserName",
+    "ChangeType", "OldSnapshotJson", "NewSnapshotJson");
 
   public IReadOnlyList<UserAuditRecord> Deserialize(string content)
   {
@@ -12,16 +14,22 @@ internal class AuditCsvSerializer : ICsvSerializer<UserAuditRecord>
 
     foreach (var line in CsvHelpers.Lines(content))
     {
-      if (line.StartsWith("AuditId", StringComparison.OrdinalIgnoreCase))
+      if (line.Equals(Header, StringComparison.OrdinalIgnoreCase))
         continue;
 
       var p = line.Split(_delimiter);
-      if (p.Length < 7) throw new FormatException($"Invalid audit line: '{line}'");
+      if (p.Length != 7 ||
+          !Guid.TryParse(p[0], out var auditId) ||
+          !Guid.TryParse(p[1], out var userId) ||
+          !DateTime.TryParse(p[2].Trim(), CsvHelpers.Invariant, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var changedAtUtc))
+      {
+        throw new FormatException("Invalid audit row.");
+      }
 
       list.Add(new UserAuditRecord(
-          Guid.Parse(p[0].Trim()),
-          Guid.Parse(p[1].Trim()),
-          DateTime.Parse(p[2].Trim(), CsvHelpers.Invariant, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal),
+          auditId,
+          userId,
+          changedAtUtc,
           p[3].Trim(),
           ChangeTypeMapping.FromCode(p[4]),
           p[5].Trim(),
@@ -34,20 +42,20 @@ internal class AuditCsvSerializer : ICsvSerializer<UserAuditRecord>
   public string Serialize(IEnumerable<UserAuditRecord> items)
   {
     var sb = new StringBuilder();
-    sb.AppendLine("AuditId;UserId;ChangedAtUtc;ChangedByUserName;ChangeType;OldSnapshotJson;NewSnapshotJson");
+    sb.AppendLine(Header);
     foreach (var x in items)
       sb.Append(SerializeLine(x));
     return sb.ToString();
   }
 
-  public string SerializeHeaderOnly()
-      => "AuditId;UserId;ChangedAtUtc;ChangedByUserName;ChangeType;OldSnapshotJson;NewSnapshotJson\n";
+  public string SerializeHeaderOnly() => Header + "\n";
 
   public string SerializeLine(UserAuditRecord item)
   {
     var oldB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(item.OldSnapshotJson ?? ""));
     var newB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(item.NewSnapshotJson ?? ""));
 
-    return $"{item.AuditId};{item.UserId};{item.ChangedAtUtc:O};{item.ChangedByUserName};{item.ChangeType};{oldB64};{newB64}\n";
+    return CsvHelpers.JoinRow(_delimiter, item.AuditId.ToString(), item.UserId.ToString(),
+      item.ChangedAtUtc.ToString("O", CsvHelpers.Invariant), item.ChangedByUserName, item.ChangeType.ToString(), oldB64, newB64);
   }
 }

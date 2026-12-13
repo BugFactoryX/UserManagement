@@ -2,24 +2,17 @@
 
 internal sealed class FileDbSeeder(IFileDbContext context)
 {
-  public async Task SeedIfEmptyAsync(CancellationToken ct)
-  {
-    var credentialRecords = await context.ReadCredentialsAsync(ct);
-    var userRecords = await context.ReadUsersAsync(ct);
-
-    if (credentialRecords.Count > 0 || userRecords.Count > 0)
+  public Task SeedIfEmptyAsync(CancellationToken ct)
+    => context.WithWriteLockAsync(state =>
     {
-      var credentialRecord = credentialRecords.FirstOrDefault(x => 
-      x.UserId == SeedUsers.TestUserId);
-
-      if(credentialRecord is null)
+      if (state.Credentials.Count == 0 && state.Users.Count == 0)
       {
-        var seededUsers = SeedUsers.BuildUsers();
-        var seededCredentials = SeedUsers.BuildCredentials();
-
-        await context.WriteUsersAsync(seededUsers, ct);
-        await context.WriteCredentialsAsync(seededCredentials, ct);
+        foreach (var user in SeedUsers.BuildUsers())
+          state.Users.Add(user);
+        foreach (var credential in SeedUsers.BuildCredentials())
+          state.Credentials.Add(credential);
       }
-    }
-  }
+
+      return Task.FromResult(true);
+    }, ct);
 }

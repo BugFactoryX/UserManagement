@@ -3,20 +3,20 @@
 internal class SeedGenerator(IFileDbContext _context,
   IPasswordHasher _passwordHasher) : ISeedGenerator
 {
-  public async Task SeedAsync(CancellationToken ct)
-  {
-    var credentials = await _context.ReadCredentialsAsync(ct);
-    var users = await _context.ReadUsersAsync(ct);
+  public Task SeedAsync(CancellationToken ct)
+    => _context.WithWriteLockAsync(state =>
+    {
+      if (state.Credentials.Count == 0 && state.Users.Count == 0)
+      {
+        var users = BuildSeedUsers();
+        foreach (var user in users)
+          state.Users.Add(user);
+        foreach (var credential in BuildSeedCredentials(users, _passwordHasher))
+          state.Credentials.Add(credential);
+      }
 
-    if (credentials.Count > 0 || users.Count > 0)
-      return;
-
-    var seededUsers = BuildSeedUsers();
-    var seededCredentials = BuildSeedCredentials(seededUsers, _passwordHasher);
-
-    await _context.WriteUsersAsync(seededUsers, ct);
-    await _context.WriteCredentialsAsync(seededCredentials, ct);
-  }
+      return Task.FromResult(true);
+    }, ct);
 
   private static IReadOnlyList<UserProfileRecord> BuildSeedUsers()
     => new List<UserProfileRecord>
@@ -60,8 +60,6 @@ internal class SeedGenerator(IFileDbContext _context,
     IPasswordHasher passwordHasher)
   {
     var defaultPassword = "Test1234!";
-    var hashed = passwordHasher.Hash(defaultPassword);
-
-    return users.Select(u => new CredentialRecord(u.UserId, $"{u.Email}", hashed)).ToList();
+    return users.Select(user => new CredentialRecord(user.UserId, user.Email, passwordHasher.Hash(defaultPassword))).ToList();
   }
 }

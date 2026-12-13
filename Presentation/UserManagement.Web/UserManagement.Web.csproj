@@ -29,5 +29,6 @@
     <PackageReference Include="Telerik.Documents.Spreadsheet.FormatProviders.Pdf" Version="2025.4.1319" />
     <PackageReference Include="Telerik.Documents.SpreadsheetStreaming" Version="2025.4.1319" />
     <PackageReference Include="Telerik.Zip" Version="2025.4.1319" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
 </ItemGroup>
 </Project>

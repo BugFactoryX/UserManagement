@@ -1,4 +1,6 @@
 ﻿using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using UserManagement.Application.Features.Users.Commands.Add;
 using UserManagement.Application.Features.Users.Commands.Update;
 using UserManagement.Application.Features.Users.Queries.ExportUsersXml;
@@ -28,27 +30,16 @@ public static class UserMappings
   City: user.Profile.City
  );
 
-  public static User ToUser(this UpdateUserCommand src, string passwordHash, DateTime utcNow) => new()
+  public static UserProfile ToProfile(this UpdateUserCommand src, DateTime utcNow) => new()
   {
-    Id = src.UserId,
-    Credential = new UserCredential
-    {
-      UserId = src.UserId,
-      UserName = src.UserName,
-      PasswordHash = passwordHash,
-      CreatedAtUtc = utcNow
-    },
-    Profile = new UserProfile
-    {
-      UserId = src.UserId,
-      Email = src.Email,
-      FirstName = src.FirstName,
-      LastName = src.LastName,
-      BirthDate = src.BirthDate,
-      BirthPlace = src.BirthPlace,
-      City = src.City,
-      UpdatedAtUtc = utcNow
-    }
+    UserId = src.UserId,
+    Email = src.Email,
+    FirstName = src.FirstName,
+    LastName = src.LastName,
+    BirthDate = src.BirthDate,
+    BirthPlace = src.BirthPlace,
+    City = src.City,
+    UpdatedAtUtc = utcNow
   };
 
   public static User ToUser(this AddUserCommand src, string passwordHash, DateTime utcNow) => new()
@@ -80,10 +71,27 @@ public static class UserMappings
     Email: user.Profile.Email,
     FirstName: user.Profile.FirstName,
     LastName: user.Profile.LastName,
-    Password: user.Credential.PasswordHash,
     BirthDate: user.Profile.BirthDate,
     BirthPlace: user.Profile.BirthPlace,
     City: user.Profile.City,
-    FullName: $"{user.Profile.FirstName} {user.Profile.LastName}"
+    FullName: $"{user.Profile.FirstName} {user.Profile.LastName}",
+    ProfileVersion: user.Profile.GetProfileVersion(user.Credential.UserName)
   );
+
+  public static string GetProfileVersion(this UserProfile profile, string userName)
+  {
+    // Match FileDb's persisted profile values. Password-only writes leave this version unchanged.
+    var values = new
+    {
+      profile.UserId,
+      UserName = userName.Trim(),
+      Email = profile.Email.Trim(),
+      FirstName = profile.FirstName.Trim(),
+      LastName = profile.LastName.Trim(),
+      profile.BirthDate,
+      BirthPlace = profile.BirthPlace.Trim(),
+      City = profile.City.Trim()
+    };
+    return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(values)));
+  }
 }

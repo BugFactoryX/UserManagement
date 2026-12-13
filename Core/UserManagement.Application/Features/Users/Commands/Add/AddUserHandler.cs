@@ -5,6 +5,11 @@ internal sealed class AddUserHandler(IFileUserRepository _userRepository,
 {
   public async Task<Result<AddUserResponse>> Handle(AddUserCommand command, CancellationToken ct)
   {
+    if (command.UserId == Guid.Empty)
+    {
+      command = command with { UserId = Guid.NewGuid() };
+    }
+
     var passwordHash = _hasher.Hash(command.Password);
 
     var result = await _userRepository.AddUserAsync(command.ToUser(passwordHash, DateTime.UtcNow), ct);

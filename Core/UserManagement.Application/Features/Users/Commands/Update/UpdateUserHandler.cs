@@ -7,24 +7,22 @@ internal sealed class UpdateUserHandler(IFileUserRepository _userRepository,
 {
   public async Task<Result<UpdateUserResponse>> Handle(UpdateUserCommand command, CancellationToken ct)
   {
-    var existing = await _userRepository.GetByIdAsync(command.UserId, ct);
-    if (existing is null)
+    var expectedVersion = command.ExpectedProfileVersion;
+    if (expectedVersion is null)
     {
-      return Result<UpdateUserResponse>.Fail(ErrorType.NotFound,"User not found.");
+      var user = await _userRepository.GetByIdAsync(command.UserId, ct);
+      if (user is null)
+        return Result<UpdateUserResponse>.Fail(ErrorType.NotFound, "User not found.");
+
+      expectedVersion = user.Profile.GetProfileVersion(user.Credential.UserName);
     }
 
-    var passwordHash =
-    string.IsNullOrWhiteSpace(command.Password)
-        ? existing.Credential.PasswordHash
-        : _hasher.Hash(command.Password);
+    var newPasswordHash = string.IsNullOrWhiteSpace(command.Password)
+      ? null
+      : _hasher.Hash(command.Password);
 
-    User updated = command.ToUser(passwordHash, DateTime.UtcNow);
-
-    updated.Credential.CreatedAtUtc = existing.Credential.CreatedAtUtc;
-    updated.Credential.LastLoginAtUtc = existing.Credential.LastLoginAtUtc;
-
-    await _userRepository.UpdateAsync(updated, ct);
-
-    return Result<UpdateUserResponse>.Ok(new UpdateUserResponse(command.UserId));
+    var result = await _userRepository.UpdateAsync(command.ToProfile(DateTime.UtcNow), command.UserName,
+      newPasswordHash, ct, expectedVersion);
+    return result.Map(version => new UpdateUserResponse(command.UserId, version));
   }
 }

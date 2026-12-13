@@ -36,12 +36,12 @@ public static class UserMapper
       p.City
     );
 
-  public static string Snapshot(this User user)
+  public static string Snapshot(CredentialRecord credential, UserProfileRecord profile)
     => JsonSerializer.Serialize(new
     {
-      user.Id,
-      Credential = new { user.Credential.UserId, user.Credential.UserName, user.Credential.PasswordHash },
-      Profile = new { user.Profile.UserId, user.Profile.Email, user.Profile.LastName, 
-        user.Profile.FirstName, user.Profile.BirthDate, user.Profile.BirthPlace, user.Profile.City }
+      Id = profile.UserId,
+      Credential = new { credential.UserId, credential.UserName },
+      Profile = new { profile.UserId, profile.Email, profile.LastName,
+        profile.FirstName, profile.BirthDate, profile.BirthPlace, profile.City }
     });
 }
