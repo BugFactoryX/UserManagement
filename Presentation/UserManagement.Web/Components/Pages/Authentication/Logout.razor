@@ -1,13 +1,9 @@
 ﻿@page "/logout"
 
-<p>Signing out...</p>
-
-@code {
-    [Inject] private IWebAuthService WebAuth { get; set; } = default!;
-    [Inject] private NavigationManager Nav { get; set; } = default!;
-    protected override async Task OnInitializedAsync()
-    {
-        await WebAuth.SignOutAsync();
-        Nav.NavigateTo("/login", forceLoad: true);
-    }
-}
+@attribute [Authorize]
+<h3>Sign out</h3>
+<form method="post" action="/auth/signout" data-enhance="false">
+    <AntiforgeryToken />
+    <input type="hidden" name="ReturnToLogin" value="1" />
+    <button class="btn btn-outline-secondary" type="submit">Sign out</button>
+</form>

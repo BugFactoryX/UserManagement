@@ -10,5 +10,5 @@ public interface IPasswordHasher
   /// <summary>
   /// Verifies a plaintext password against a stored hash.
   /// </summary>
-  bool Verify(string password, string storedHash);
+  bool Verify(string password, string? storedHash);
 }

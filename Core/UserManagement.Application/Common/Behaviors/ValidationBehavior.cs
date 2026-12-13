@@ -1,5 +1,7 @@
 ﻿namespace UserManagement.Application.Common.Behaviors;
 
+using FluentValidation.Results;
+
 public sealed class ValidationBehavior<TRequest, TResponse>(
   IEnumerable<IValidator<TRequest>> validators)
   : IPipelineBehavior<TRequest, TResponse> where TRequest : notnull
@@ -9,16 +11,22 @@ public sealed class ValidationBehavior<TRequest, TResponse>(
     RequestHandlerDelegate<TResponse> next,
     CancellationToken ct)
   {
-    if (!validators.Any())
-      return await next();
+    List<ValidationFailure>? errors = null;
+    foreach (var validator in validators)
+    {
+      ct.ThrowIfCancellationRequested();
+      var result = await validator.ValidateAsync(new ValidationContext<TRequest>(request), ct);
+      if (result.Errors.Count > 0)
+      {
+        errors ??= [];
+        errors.AddRange(result.Errors);
+      }
+    }
 
-    var context = new ValidationContext<TRequest>(request);
+    if (errors is null)
+      return await next(ct);
 
-    var results = await Task.WhenAll(
-      validators.Select(v => v.ValidateAsync(context, ct)));
-
-    var failures = results
-      .SelectMany(r => r.Errors)
+    var failures = errors
       .Where(f => f is not null)
       .GroupBy(f => f.PropertyName)
       .ToDictionary(
@@ -27,7 +35,7 @@ public sealed class ValidationBehavior<TRequest, TResponse>(
       );
 
     if (failures.Count == 0)
-      return await next();
+      return await next(ct);
 
     return CreateValidationResponse<TResponse>(failures);
   }

@@ -2,11 +2,12 @@
 
 internal sealed class LoginApi(HttpClient _client)
 {
-  private const string _url = "/auth/signin?returnUrl=/users";
-  public async Task<HttpResponseMessage> SingInAsync(LoginRequest loginRequest)
+  public async Task<HttpResponseMessage> SingInAsync(LoginRequest loginRequest, string returnUrl = "/users")
   {
+    var token = await AuthSession.ReadAntiforgeryTokenAsync(_client, "/login");
     using var content = MultipartContentFactory.BuildLoginMultipart(loginRequest.UserName, loginRequest.Password);
+    content.Add(new StringContent(token), AuthSession.TokenField);
 
-    return await _client.PostAsync(_url, content);
+    return await _client.PostAsync($"/auth/signin?returnUrl={Uri.EscapeDataString(returnUrl)}", content);
   }
 }

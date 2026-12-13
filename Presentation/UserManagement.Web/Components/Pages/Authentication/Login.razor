@@ -18,6 +18,7 @@
 
                 <div class="auth-form">
                     <h2 class="k-h5 mb-3">Login</h2>
+                    <div id="sign-in-token" hidden><AntiforgeryToken /></div>
 
                     <TelerikForm Model="@loginUser" OnSubmit="@OnSubmit" Class="form-grid">
                         <FormValidation>
@@ -54,9 +55,9 @@
                         </FormButtons>
                     </TelerikForm>
 
-                    @if (!string.IsNullOrWhiteSpace(errorMessage))
+                    @if (SignInError is { } message)
                     {
-                        <div class="auth-status text-danger">@errorMessage</div>
+                        <div class="auth-status text-danger" role="alert">@message</div>
                     }
                 </div>
             </TelerikStackLayout>
@@ -68,6 +69,12 @@
     private readonly LoginUser loginUser = new();
     private string? errorMessage;
     private bool isBusy;
+
+    [SupplyParameterFromQuery(Name = "failed")]
+    private string? Failed { get; set; }
+
+    private string? SignInError => errorMessage ??
+        (Failed == "1" ? "Sign-in failed. Check your username and password." : null);
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
@@ -84,6 +91,9 @@
 
     private async Task OnSubmit()
     {
+        if (isBusy)
+            return;
+
         isBusy = true;
         errorMessage = null;
 
@@ -94,12 +104,13 @@
                 loginUser.UserName,
                 loginUser.Password,
                 "/users");
-
-            isBusy = false;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
         {
-            errorMessage = ex.Message;
+            errorMessage = "The sign-in form could not be submitted. Please try again.";
+        }
+        finally
+        {
             isBusy = false;
         }
     }

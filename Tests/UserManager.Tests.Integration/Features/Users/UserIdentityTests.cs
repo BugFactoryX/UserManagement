@@ -1,7 +1,5 @@
 using System.Text.Json;
 using MediatR;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Components.Authorization;
 using UserManagement.Application.Abstractions.Persistence;
 using UserManagement.Application.Features.Users.Commands.Add;
 using UserManagement.Application.Features.Users.Commands.Delete;
@@ -13,16 +11,21 @@ using UserManagement.Web.Mapper;
 
 namespace UserManager.Tests.Integration.Features.Users;
 
-public sealed class UserIdentityTests(UserAuthorizationFixture fixture) : IClassFixture<UserAuthorizationFixture>
+public sealed class UserIdentityTests : IAsyncLifetime
 {
+  private readonly UserAuthorizationFixture fixture = new();
   private const string InitialPassword = "Synthetic-Identity-8!";
   private const string ReplacementPassword = "Synthetic-Identity-9!";
+
+  public Task InitializeAsync() => fixture.InitializeAsync();
+
+  public Task DisposeAsync() => fixture.DisposeAsync();
 
   [Fact]
   public async Task Create_AssignsDistinctIdsAndLinksBothRecords()
   {
     await using var scope = fixture.Factory.Services.CreateAsyncScope();
-    var sender = GetAuthorizedSender(scope.ServiceProvider);
+    var sender = await GetAuthorizedSenderAsync(scope.ServiceProvider);
     var first = await CreateUserAsync(sender);
     var second = await CreateUserAsync(sender);
     Assert.NotEqual(first.UserId, second.UserId);
@@ -70,7 +73,6 @@ public sealed class UserIdentityTests(UserAuthorizationFixture fixture) : IClass
   public async Task ProfileSave_PreservesIdentityAndExistingPassword()
   {
     await using var scope = fixture.Factory.Services.CreateAsyncScope();
-    var sender = GetAuthorizedSender(scope.ServiceProvider);
     var legacyLogin = LoginRequests.Valid();
 
     // Independent test vector for the original PBKDF2 layout and the synthetic fixture password.
@@ -79,6 +81,7 @@ public sealed class UserIdentityTests(UserAuthorizationFixture fixture) : IClass
     await credentialRepository.UpdatePasswordHashAsync(SeedUsers.TestUserId, legacyHash, CancellationToken.None);
     await AssertLoginAsync(legacyLogin.UserName, legacyLogin.Password, expectSuccess: true);
 
+    var sender = await GetAuthorizedSenderAsync(scope.ServiceProvider);
     var originalProfile = (await sender.Send(new GetUserByIdQuery(SeedUsers.TestUserId))).Value!;
     var credentialBefore = await ReadCredentialAsync(scope.ServiceProvider, originalProfile.UserId);
     var model = originalProfile.ToUserModel();
@@ -101,7 +104,7 @@ public sealed class UserIdentityTests(UserAuthorizationFixture fixture) : IClass
   public async Task PasswordChange_RejectsOldPasswordAndSurvivesAStaleProfileSave()
   {
     await using var scope = fixture.Factory.Services.CreateAsyncScope();
-    var sender = GetAuthorizedSender(scope.ServiceProvider);
+    var sender = await GetAuthorizedSenderAsync(scope.ServiceProvider);
     var repository = scope.ServiceProvider.GetRequiredService<IFileUserRepository>();
     var user = await CreateUserAsync(sender);
     var staleProfile = (await repository.GetByIdAsync(user.UserId, CancellationToken.None))!.Profile;
@@ -128,7 +131,7 @@ public sealed class UserIdentityTests(UserAuthorizationFixture fixture) : IClass
   public async Task ProfilePageExportAndAudit_DoNotExposeCredentials()
   {
     await using var scope = fixture.Factory.Services.CreateAsyncScope();
-    var sender = GetAuthorizedSender(scope.ServiceProvider);
+    var sender = await GetAuthorizedSenderAsync(scope.ServiceProvider);
     var user = await CreateUserAsync(sender);
     var oldCredential = await ReadCredentialAsync(scope.ServiceProvider, user.UserId);
 
@@ -211,14 +214,12 @@ public sealed class UserIdentityTests(UserAuthorizationFixture fixture) : IClass
     Assert.Equal(expectSuccess, setsAuthCookie);
   }
 
-  private static ISender GetAuthorizedSender(IServiceProvider services)
+  private async Task<ISender> GetAuthorizedSenderAsync(IServiceProvider services)
   {
-    var provider = services.GetRequiredService<AuthenticationStateProvider>();
-    var host = Assert.IsAssignableFrom<IHostEnvironmentAuthenticationStateProvider>(provider);
-    var identity = new ClaimsIdentity(
-      [new Claim(ClaimTypes.NameIdentifier, SeedUsers.TestUserId.ToString())],
-      CookieAuthenticationDefaults.AuthenticationScheme);
-    host.SetAuthenticationState(Task.FromResult(new AuthenticationState(new ClaimsPrincipal(identity))));
+    using var client = CreateClient();
+    var cookie = await AuthSession.SignInAsTestUserAsync(client);
+    var principal = await AuthSession.AuthenticateAsync(services, cookie);
+    AuthSession.SetCircuitPrincipal(services, principal);
     return services.GetRequiredService<ISender>();
   }
 

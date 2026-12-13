@@ -12,8 +12,14 @@ internal sealed class AddUserHandler(IFileUserRepository _userRepository,
 
     var passwordHash = _hasher.Hash(command.Password);
 
-    var result = await _userRepository.AddUserAsync(command.ToUser(passwordHash, DateTime.UtcNow), ct);
-
-    return Result<AddUserResponse>.Ok(new AddUserResponse(result));
+    try
+    {
+      var id = await _userRepository.AddUserAsync(command.ToUser(passwordHash, DateTime.UtcNow), ct);
+      return Result<AddUserResponse>.Ok(new AddUserResponse(id));
+    }
+    catch (UserNameConflictException ex)
+    {
+      return Result<AddUserResponse>.Fail(ErrorType.Conflict, ex.Message);
+    }
   }
 }

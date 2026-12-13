@@ -1,5 +1,6 @@
 ﻿using UserManagement.Application.Features.Users.Commands.Add;
 using UserManagement.Application.Features.Users.Commands.Delete;
+using Microsoft.AspNetCore.Components.Authorization;
 
 namespace UserManagement.Web.DependencyInjection;
 
@@ -13,14 +14,39 @@ public static class ServiceCollectionExtensions
         {
           options.LoginPath = "/login";
           options.LogoutPath = "/logout";
-          options.AccessDeniedPath = "/login";
           options.AccessDeniedPath = "/access-denied";
-          options.SlidingExpiration = true;
+          options.ExpireTimeSpan = UserSessions.MaximumLifetime;
+          options.SlidingExpiration = false;
+          options.Cookie.HttpOnly = true;
+          options.Cookie.SameSite = SameSiteMode.Lax;
+          options.Events.OnValidatePrincipal = async context =>
+          {
+            var session = context.HttpContext.RequestServices.GetRequiredService<CurrentUserSession>();
+            if (context.Principal is not null &&
+                await session.ValidateAsync(context.Principal, activity: true, context.HttpContext.RequestAborted))
+            {
+              return;
+            }
+
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+          };
         });
+
+    services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
+      .Configure<IHostEnvironment, TimeProvider>((options, environment, clock) =>
+      {
+        options.TimeProvider = clock;
+        options.Cookie.SecurePolicy = environment.IsProduction() ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+      });
 
     services.AddAuthorization();
     services.AddCascadingAuthenticationState();
 
+    services.AddSingleton<UserSessions>();
+    services.AddSingleton<SignInIpLimit>();
+    services.AddScoped<CurrentUserSession>();
+    services.AddScoped<AuthenticationStateProvider, UserSessionAuthenticationStateProvider>();
     services.AddScoped<IWebAuthService, WebCookieAuthService>();
 
     AddAuthorizedUserRequest<GetUsersQuery, IReadOnlyList<GetUsersResponse>>(services);

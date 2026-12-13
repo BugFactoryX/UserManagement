@@ -17,7 +17,10 @@ public class PasswordHasher : IPasswordHasher
 {
   private const int SaltSize = 16;
   private const int KeySize = 32;
-  private const int Iterations = 100_000;
+  private const int Iterations = 600_000;
+  private const int MaximumIterations = 1_000_000;
+  private const int MaximumStoredHashLength = 128;
+  private static readonly byte[] DummySalt = new byte[SaltSize];
 
   private const string Prefix = "PBKDF2";
   private const char Sep = '$';
@@ -35,47 +38,55 @@ public class PasswordHasher : IPasswordHasher
       hashAlgorithm: HashAlgorithmName.SHA256,
       outputLength: KeySize);
 
-    return string.Join(Sep, Prefix, Iterations.ToString(), Convert.ToBase64String(salt), Convert.ToBase64String(hash));
+    return string.Join(Sep, Prefix, Iterations.ToString(CultureInfo.InvariantCulture),
+      Convert.ToBase64String(salt), Convert.ToBase64String(hash));
   }
 
-  public bool Verify(string password, string storedHash)
+  public bool Verify(string password, string? storedHash)
   {
-    if (string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(storedHash))
+    if (string.IsNullOrWhiteSpace(password))
+    {
       return false;
+    }
+
+    Span<byte> salt = stackalloc byte[SaltSize];
+    Span<byte> expected = stackalloc byte[KeySize];
+    Span<byte> actual = stackalloc byte[KeySize];
+    int completedIterations = 0;
+    if (TryReadHash(storedHash, salt, expected, out int iterations))
+    {
+      Rfc2898DeriveBytes.Pbkdf2(password.AsSpan(), salt, actual, iterations, HashAlgorithmName.SHA256);
+      if (CryptographicOperations.FixedTimeEquals(actual, expected))
+      {
+        return true;
+      }
+
+      completedIterations = iterations;
+    }
+
+    // Missing, blocked and incorrect credentials use the same work budget.
+    if (completedIterations < MaximumIterations)
+    {
+      Rfc2898DeriveBytes.Pbkdf2(password.AsSpan(), DummySalt, actual,
+        MaximumIterations - completedIterations, HashAlgorithmName.SHA256);
+    }
+
+    return false;
+  }
+
+  private static bool TryReadHash(string? storedHash, Span<byte> salt, Span<byte> expected, out int iterations)
+  {
+    iterations = 0;
+    if (storedHash is null || storedHash.Length > MaximumStoredHashLength)
+    {
+      return false;
+    }
 
     var parts = storedHash.Split(Sep);
-    if (parts.Length != 4)
-      return false;
-
-    if (!string.Equals(parts[0], Prefix, StringComparison.Ordinal))
-      return false;
-
-    if (!int.TryParse(parts[1], out var iterations) || iterations <= 0)
-      return false;
-
-    byte[] salt, expected;
-    try
-    {
-      salt = Convert.FromBase64String(parts[2]);
-      expected = Convert.FromBase64String(parts[3]);
-    }
-    catch (FormatException)
-    {
-      return false;
-    }
-
-    if (salt.Length != SaltSize || expected.Length != KeySize)
-    {
-      return false;
-    }
-
-    var actual = Rfc2898DeriveBytes.Pbkdf2(
-      password: password,
-      salt: salt,
-      iterations: iterations,
-      hashAlgorithm: HashAlgorithmName.SHA256,
-      outputLength: KeySize);
-
-    return CryptographicOperations.FixedTimeEquals(actual, expected);
+    return parts.Length == 4 && string.Equals(parts[0], Prefix, StringComparison.Ordinal) &&
+      int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out iterations) &&
+      iterations is > 0 and <= MaximumIterations &&
+      Convert.TryFromBase64String(parts[2], salt, out int saltSize) && saltSize == SaltSize &&
+      Convert.TryFromBase64String(parts[3], expected, out int keySize) && keySize == KeySize;
   }
 }

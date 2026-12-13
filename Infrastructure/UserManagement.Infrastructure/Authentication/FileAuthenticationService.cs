@@ -1,27 +1,29 @@
 ﻿namespace UserManagement.Infrastructure.Authentication;
 
-public class FileAuthenticationService : IAuthenticationService
+using UserManagement.Application.Mapping;
+
+public class FileAuthenticationService(
+  IFileUserRepository users, IPasswordHasher hasher, LoginFailureLimiter failures) : IAuthenticationService
 {
-  private readonly IFileUserRepository _users;
-  private readonly IPasswordHasher _hasher;
-
-  public FileAuthenticationService(
-      IFileUserRepository users,
-      IPasswordHasher hasher)
-  {
-    _users = users;
-    _hasher = hasher;
-  }
-
   public async Task<User?> LoginAsync(string username, string password, CancellationToken ct)
   {
     if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
       return null;
 
-    var user = await _users.GetByUsernameAsync(username, ct);
-    if (user?.Credential is null)
-      return null;
+    var user = await users.GetByUsernameAsync(username, ct);
+    ct.ThrowIfCancellationRequested();
+    var verified = user?.Credential is { } credential
+      ? failures.Verify(user.Id, () => hasher.Verify(password, credential.PasswordHash))
+      : null;
 
-    return _hasher.Verify(password, user.Credential.PasswordHash) ? user : null;
+    return (verified ?? hasher.Verify(password, null)) ? user : null;
+  }
+
+  public async Task<bool> IsCurrentCredentialAsync(Guid userId, string username, string credentialVersion, CancellationToken ct)
+  {
+    var user = await users.GetByUsernameAsync(username, ct);
+    return user?.Id == userId &&
+      string.Equals(user.Credential.UserName, username, StringComparison.Ordinal) &&
+      string.Equals(user.Credential.GetCredentialVersion(), credentialVersion, StringComparison.Ordinal);
   }
 }

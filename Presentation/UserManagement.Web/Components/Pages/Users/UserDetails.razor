@@ -4,129 +4,124 @@
 
 <h3>User details</h3>
 
-@if (isLoading)
+@if (edit is not { IsLoading: false } current)
 {
     <p>Loading...</p>
 }
-else if (!string.IsNullOrWhiteSpace(errorMessage))
+else if (!string.IsNullOrWhiteSpace(current.LoadError))
 {
-    <div style="color:#c00">@errorMessage</div>
+    <div style="color:#c00">@current.LoadError</div>
 }
-else if (model is not null)
+else if (current.Model is { } model)
 {
-    <UserDetailsForm Model="model"
-                     BirthDate="birthDate"
-                     BirthDateChanged="OnBirthDateChanged"
-                     FullName="@FullName"
-                     IsSaving="isSaving"
-                     CanSave="@(profileVersion is not null)"
-                     SaveMessage="@SaveMessage"
-                     SaveError="@SaveError"
+    <UserDetailsForm @key="current"
+                     Model="model"
+                     BirthDate="current.BirthDate"
+                     BirthDateChanged="@(value => current.BirthDate = value)"
+                     FullName="@($"{model.FirstName} {model.LastName}")"
+                     IsSaving="current.IsSaving"
+                     CanSave="@(current.ProfileVersion is not null)"
+                     SaveMessage="@current.SaveMessage"
+                     SaveError="@current.SaveError"
+                     ValidationErrors="@current.ValidationErrors"
                      OnBack="GoBack"
-                     OnSave="UpdateAsync" />
+                     OnSave="@(() => UpdateAsync(current))" />
 }
 
 @code {
     [Parameter] public Guid UserId { get; set; }
 
-    private UserViewModel? model;
-    private string? profileVersion;
-    private DateTime birthDate;
-
-    private bool isLoading = true;
-    private bool isSaving;
-
-    private string? errorMessage;
-    private string? SaveError { get; set; }
-    private string? SaveMessage { get; set; }
+    private EditView? edit;
 
     [Inject] private IMediator Mediator { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
-    private string FullName => model is null ? string.Empty : $"{model.FirstName} {model.LastName}";
-
-    protected override async Task OnInitializedAsync()
-        => await LoadAsync();
-
-    private async Task LoadAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        isLoading = true;
-        errorMessage = null;
-        SaveError = null;
-        SaveMessage = null;
+        if (edit?.UserId == UserId)
+        {
+            return;
+        }
+
+        var current = new EditView(UserId);
+        edit = current;
 
         try
         {
-            var result = await Mediator.Send(new GetUserByIdQuery(UserId));
+            var result = await Mediator.Send(new GetUserByIdQuery(current.UserId));
 
             if (result.IsSuccess && result.Value is not null)
             {
-                model = result.Value.ToUserModel();
-                profileVersion = result.Value.ProfileVersion;
-                birthDate = model.BirthDate.ToDateTime(TimeOnly.MinValue);
+                current.Model = result.Value.ToUserModel();
+                current.ProfileVersion = result.Value.ProfileVersion;
+                current.BirthDate = current.Model.BirthDate.ToDateTime(TimeOnly.MinValue);
             }
             else
             {
-                errorMessage = result.Error?.Message ?? "User not found.";
+                current.LoadError = result.Error?.Message ?? "User not found.";
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {
-            errorMessage = "User data could not be loaded.";
+            current.LoadError = "User data could not be loaded.";
         }
         finally
         {
-            isLoading = false;
+            current.IsLoading = false;
         }
     }
 
-    private Task OnBirthDateChanged(DateTime value)
+    private async Task UpdateAsync(EditView current)
     {
-        birthDate = value;
-        return Task.CompletedTask;
-    }
+        var model = current.Model;
+        if (current != edit || current.UserId != UserId ||
+            model is null || current.ProfileVersion is null || current.IsSaving)
+        {
+            return;
+        }
 
-    private async Task UpdateAsync()
-    {
-        if (model is null || profileVersion is null) return;
-
-        isSaving = true;
-        SaveError = null;
-        SaveMessage = null;
+        current.IsSaving = true;
+        current.SaveError = null;
+        current.SaveMessage = null;
+        current.ValidationErrors = null;
 
         try
         {
-            var birthDateOnly = DateOnly.FromDateTime(birthDate);
-            var cmd = model.ToUpdateUserCommand(birthDateOnly) with { ExpectedProfileVersion = profileVersion };
+            var birthDateOnly = DateOnly.FromDateTime(current.BirthDate);
+            var cmd = model.ToUpdateUserCommand(birthDateOnly) with { ExpectedProfileVersion = current.ProfileVersion };
             var result = await Mediator.Send(cmd);
             if (result.IsSuccess && result.Value is not null)
             {
-                profileVersion = result.Value.ProfileVersion;
+                current.ProfileVersion = result.Value.ProfileVersion;
                 model.Password = string.Empty;
-                SaveMessage = "Saved successfully.";
+                current.SaveMessage = "Saved successfully.";
+            }
+            else if (result.Error?.ValidationErrors is { Count: > 0 } errors)
+            {
+                current.ValidationErrors = errors;
             }
             else
             {
-                SaveError = result.Error?.Message ?? "Save failed.";
+                current.SaveError = result.Error?.Message ?? "Save failed.";
             }
         }
         catch (UserAuditWriteException ex)
         {
             model.Password = string.Empty;
-            profileVersion = null;
-            SaveError = ex.Message + " Reload the profile before editing again.";
+            current.ProfileVersion = null;
+            current.SaveError = ex.Message + " Reload the profile before editing again.";
         }
         catch (FormatException)
         {
-            SaveError = "User data could not be saved in the current CSV format.";
+            current.SaveError = "User data could not be saved in the current CSV format.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            SaveError = "User data is temporarily unavailable. Reload the page before retrying.";
+            current.SaveError = "User data is temporarily unavailable. Reload the page before retrying.";
         }
         finally
         {
-            isSaving = false;
+            current.IsSaving = false;
         }
     }
 
@@ -134,5 +129,19 @@ else if (model is not null)
     {
         Nav.NavigateTo("/users");
         return Task.CompletedTask;
+    }
+
+    private sealed class EditView(Guid userId)
+    {
+        public Guid UserId { get; } = userId;
+        public UserViewModel? Model { get; set; }
+        public string? ProfileVersion { get; set; }
+        public DateTime BirthDate { get; set; }
+        public bool IsLoading { get; set; } = true;
+        public bool IsSaving { get; set; }
+        public string? LoadError { get; set; }
+        public string? SaveError { get; set; }
+        public string? SaveMessage { get; set; }
+        public IReadOnlyDictionary<string, string[]>? ValidationErrors { get; set; }
     }
 }

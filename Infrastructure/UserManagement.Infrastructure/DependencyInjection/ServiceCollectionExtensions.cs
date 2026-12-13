@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using UserManagement.Infrastructure.SeedGenerators;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace UserManagement.Infrastructure.DependencyInjection;
 
@@ -35,7 +36,9 @@ public static class ServiceCollectionExtensions
     services.AddSingleton(sp => new CredentialsCsvSerializer(sp.GetRequiredService<IOptions<FileDbOptions>>().Value.Delimiter));
     services.AddSingleton(sp => new UsersCsvSerializer(sp.GetRequiredService<IOptions<FileDbOptions>>().Value.Delimiter));
     services.AddSingleton(sp => new AuditCsvSerializer(sp.GetRequiredService<IOptions<FileDbOptions>>().Value.Delimiter));
+    services.TryAddSingleton(TimeProvider.System);
     services.AddSingleton<IPasswordHasher, PasswordHasher>();
+    services.AddSingleton<LoginFailureLimiter>();
     services.AddSingleton<IFileDbContext, FileDbContext>();
     services.AddScoped<IAuthenticationService, FileAuthenticationService>();
     services.AddScoped<IFileUserRepository, FileUserRepository>();

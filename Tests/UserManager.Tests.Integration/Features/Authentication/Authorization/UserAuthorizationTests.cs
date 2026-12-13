@@ -1,6 +1,4 @@
 using MediatR;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Components.Authorization;
 using UserManagement.Application.Common;
 using UserManagement.Application.Features.Users.Commands.Add;
 using UserManagement.Application.Features.Users.Commands.Delete;
@@ -61,7 +59,7 @@ public sealed class UserAuthorizationTests(UserAuthorizationFixture fixture) : I
     await using var scope = fixture.Factory.Services.CreateAsyncScope();
     if (initializeAnonymousState)
     {
-      SetServerPrincipal(scope.ServiceProvider, new ClaimsPrincipal(new ClaimsIdentity()));
+      AuthSession.SetCircuitPrincipal(scope.ServiceProvider, new ClaimsPrincipal(new ClaimsIdentity()));
     }
 
     var fileDb = scope.ServiceProvider.GetRequiredService<IFileDbContext>();
@@ -88,11 +86,12 @@ public sealed class UserAuthorizationTests(UserAuthorizationFixture fixture) : I
   [Fact]
   public async Task UserRequests_WithAuthenticatedPrincipalWithoutRole_ReachTheirHandlers()
   {
+    using var client = CreateClient();
+    var cookie = await AuthSession.SignInAsTestUserAsync(client);
     await using var scope = fixture.Factory.Services.CreateAsyncScope();
-    var identity = new ClaimsIdentity(
-      [new Claim(ClaimTypes.NameIdentifier, SeedUsers.TestUserId.ToString())],
-      CookieAuthenticationDefaults.AuthenticationScheme);
-    SetServerPrincipal(scope.ServiceProvider, new ClaimsPrincipal(identity));
+    var principal = await AuthSession.AuthenticateAsync(scope.ServiceProvider, cookie);
+    Assert.Empty(principal.FindAll(ClaimTypes.Role));
+    AuthSession.SetCircuitPrincipal(scope.ServiceProvider, principal);
 
     var sender = scope.ServiceProvider.GetRequiredService<ISender>();
     var user = BuildNewUser();
@@ -131,13 +130,6 @@ public sealed class UserAuthorizationTests(UserAuthorizationFixture fixture) : I
     BaseAddress = new Uri("https://localhost"),
     AllowAutoRedirect = false,
   });
-
-  private static void SetServerPrincipal(IServiceProvider services, ClaimsPrincipal principal)
-  {
-    var provider = services.GetRequiredService<AuthenticationStateProvider>();
-    var host = Assert.IsAssignableFrom<IHostEnvironmentAuthenticationStateProvider>(provider);
-    host.SetAuthenticationState(Task.FromResult(new AuthenticationState(principal)));
-  }
 
   private static void AssertDenied<T>(Result<T> result)
   {

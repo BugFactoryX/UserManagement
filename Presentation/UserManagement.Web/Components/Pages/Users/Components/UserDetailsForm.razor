@@ -18,52 +18,52 @@
         }
 
         <div>
-            <label>Username</label>
-            <TelerikTextBox @bind-Value="Model.UserName" />
+            <label for="profile-username">Username</label>
+            <TelerikTextBox Id="profile-username" @bind-Value="Model.UserName" />
             @FieldErrors("UserName")
         </div>
 
         <div>
-            <label>Email</label>
-            <TelerikTextBox @bind-Value="Model.Email" />
+            <label for="profile-email">Email</label>
+            <TelerikTextBox Id="profile-email" @bind-Value="Model.Email" />
             @FieldErrors("Email")
         </div>
 
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
             <div>
-                <label>First name</label>
-                <TelerikTextBox @bind-Value="Model.FirstName" />
+                <label for="profile-first-name">First name</label>
+                <TelerikTextBox Id="profile-first-name" @bind-Value="Model.FirstName" />
                 @FieldErrors("FirstName")
             </div>
 
             <div>
-                <label>Last name</label>
-                <TelerikTextBox @bind-Value="Model.LastName" />
+                <label for="profile-last-name">Last name</label>
+                <TelerikTextBox Id="profile-last-name" @bind-Value="Model.LastName" />
                 @FieldErrors("LastName")
             </div>
             <div>
-                <label>Password</label>
-                <TelerikTextBox @bind-Value="Model.Password" Password="true" AutoComplete="new-password" />
+                <label for="profile-password">Password</label>
+                <TelerikTextBox Id="profile-password" @bind-Value="Model.Password" Password="true" AutoComplete="new-password" />
                 @FieldErrors("Password")
             </div>
         </div>
         <div>
-            <label>Birth date</label>
-            <TelerikDatePicker Value="BirthDate"
+            <label for="profile-birth-date">Birth date</label>
+            <TelerikDatePicker Id="profile-birth-date" Value="BirthDate"
                                ValueChanged="BirthDateChanged"
                                ValueExpression="@(() => BirthDate)" />
             @FieldErrors("BirthDate")
         </div>
 
         <div>
-            <label>Birth place</label>
-            <TelerikTextBox @bind-Value="Model.BirthPlace" />
+            <label for="profile-birth-place">Birth place</label>
+            <TelerikTextBox Id="profile-birth-place" @bind-Value="Model.BirthPlace" />
             @FieldErrors("BirthPlace")
         </div>
 
         <div>
-            <label>City</label>
-            <TelerikTextBox @bind-Value="Model.City" />
+            <label for="profile-city">City</label>
+            <TelerikTextBox Id="profile-city" @bind-Value="Model.City" />
             @FieldErrors("City")
         </div>
 

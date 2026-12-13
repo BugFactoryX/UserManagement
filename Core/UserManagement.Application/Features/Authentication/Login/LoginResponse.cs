@@ -6,4 +6,8 @@ public sealed record LoginResponse(
   string UserName,
   string FirstName,
   string LastName
-);
+)
+{
+  [System.Text.Json.Serialization.JsonIgnore]
+  public string CredentialVersion { get; init; } = string.Empty;
+}

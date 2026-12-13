@@ -21,14 +21,20 @@ public class LoginTests(UserAuthorizationFixture fixture)
     using var client = fixture.CreateClient();
     using var response = await new LoginApi(client).SingInAsync(LoginRequests.WrongCredentials());
     Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-    Assert.NotNull(response.Headers.Location);
-    Assert.Equal("/login?failed=1", response.Headers.Location!.OriginalString);
+    var location = Assert.IsType<Uri>(response.Headers.Location);
+    Assert.Equal("/login?failed=1", location.OriginalString);
 
     if (response.Headers.TryGetValues("Set-Cookie", out var setCookies))
     {
       Assert.False(setCookies.Any(cookie => cookie.StartsWith(".AspNetCore.Cookies=", StringComparison.Ordinal)),
         "An authentication cookie was issued for invalid credentials.");
     }
+
+    using var loginPage = await client.GetAsync(location);
+    Assert.Equal(HttpStatusCode.OK, loginPage.StatusCode);
+    var page = await loginPage.Content.ReadAsStringAsync();
+    Assert.True(page.Contains("Sign-in failed. Check your username and password.", StringComparison.Ordinal),
+      "The login page did not show a generic failure message.");
   }
 
   [Fact]
@@ -39,7 +45,16 @@ public class LoginTests(UserAuthorizationFixture fixture)
     using var users = await client.GetAsync("/users");
     Assert.Equal(HttpStatusCode.OK, users.StatusCode);
 
-    using var logout = await client.GetAsync("/logout");
+    var token = await AuthSession.ReadAntiforgeryTokenAsync(client, "/logout");
+    using var stillAuthenticated = await client.GetAsync("/users");
+    Assert.Equal(HttpStatusCode.OK, stillAuthenticated.StatusCode);
+
+    using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+    {
+      [AuthSession.TokenField] = token,
+      ["ReturnToLogin"] = "1"
+    });
+    using var logout = await client.PostAsync("/auth/signout", form);
     Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
     var loginLocation = Assert.IsType<Uri>(logout.Headers.Location);
     Assert.Equal("/login", new Uri(client.BaseAddress!, loginLocation).AbsolutePath);

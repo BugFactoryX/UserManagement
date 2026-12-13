@@ -6,7 +6,8 @@ namespace UserManagement.Web.Services.Authentication;
 internal sealed class UserManagementAuthorizationBehavior<TRequest, TValue>(
   AuthenticationStateProvider authenticationStateProvider,
   IAuthorizationPolicyProvider policyProvider,
-  IAuthorizationService authorizationService)
+  IAuthorizationService authorizationService,
+  CurrentUserSession session)
   : IPipelineBehavior<TRequest, Result<TValue>> where TRequest : IRequest<Result<TValue>>
 {
   public async Task<Result<TValue>> Handle(
@@ -29,7 +30,7 @@ internal sealed class UserManagementAuthorizationBehavior<TRequest, TValue>(
     {
       var policy = await policyProvider.GetDefaultPolicyAsync();
       var result = await authorizationService.AuthorizeAsync(user, resource: null, policy);
-      if (result.Succeeded)
+      if (result.Succeeded && await session.ValidateAsync(user, activity: true, ct))
       {
         return await next(ct);
       }

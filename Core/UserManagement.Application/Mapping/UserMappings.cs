@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using UserManagement.Application.Features.Users.Commands.Add;
 using UserManagement.Application.Features.Users.Commands.Update;
@@ -17,7 +18,13 @@ public static class UserMappings
     FirstName: user.Profile.FirstName,
     LastName: user.Profile.LastName,
     Email: user.Profile.Email
-   );
+  )
+  {
+    CredentialVersion = user.Credential.GetCredentialVersion()
+  };
+
+  public static string GetCredentialVersion(this UserCredential credential) =>
+    Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(credential.PasswordHash)));
 
   public static GetUsersResponse ToUserListItem(this User user) => new(
   UserId: user.Id,

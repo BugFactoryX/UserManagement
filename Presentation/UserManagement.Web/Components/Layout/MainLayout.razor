@@ -12,7 +12,11 @@
                             : "Anonymous")
                     </span>
         
-                    <a class="btn btn-outline-secondary" href="/logout" data-enhance-nav="false">Logout</a>
+                    <form method="post" action="/auth/signout" data-enhance="false" class="m-0">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ReturnToLogin" value="1" />
+                        <button class="btn btn-outline-secondary" type="submit">Logout</button>
+                    </form>
                 </Authorized>
         
                 <NotAuthorized>

@@ -10,7 +10,6 @@ global using System.Security.Claims;
 global using System.Text.Encodings.Web;
 global using UserManager.Tests.Integration.Fixtures;
 global using System.Net;
-global using Microsoft.AspNetCore.SignalR.Client;
 global using Microsoft.Extensions.Hosting;
 global using UserManagement.Application.Abstractions.Authentication;
 global using UserManagement.Infrastructure.Persistence.Context;

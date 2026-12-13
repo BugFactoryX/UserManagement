@@ -5,7 +5,8 @@ namespace UserManager.Tests.Integration.Infrastructore;
 
 public class CustomWebApplicationFactory(
   string dataDirectory,
-  string environmentName = "Test") : WebApplicationFactory<WebAssemblyMarker>
+  string environmentName = "Test",
+  TimeProvider? clock = null) : WebApplicationFactory<WebAssemblyMarker>
 {
   protected override void ConfigureWebHost(IWebHostBuilder builder)
   {
@@ -25,6 +26,12 @@ public class CustomWebApplicationFactory(
       });
     });
     builder.ConfigureTestServices(services =>
-      services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDirectory, "key-ring"))));
+    {
+      services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDirectory, "key-ring")));
+      if (clock is not null)
+      {
+        services.AddSingleton(clock);
+      }
+    });
   }
 }

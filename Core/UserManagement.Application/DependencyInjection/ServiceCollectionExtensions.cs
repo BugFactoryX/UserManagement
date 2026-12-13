@@ -4,13 +4,13 @@ public static class ServiceCollectionExtensions
 {
   public static IServiceCollection AddApplication(this IServiceCollection services, IConfiguration configuration)
   {
-    services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblies(AppDomain.CurrentDomain.GetAssemblies()));
-
+    var applicationAssembly = typeof(AssemblyMarker).Assembly;
     services.AddMediatR(cfg =>
     {
-      cfg.RegisterServicesFromAssembly(typeof(AssemblyMarker).Assembly);
+      cfg.RegisterServicesFromAssembly(applicationAssembly);
+      cfg.LicenseKey = configuration["MediatR:LicenseKey"];
     });
-    services.AddValidatorsFromAssembly(typeof(AssemblyMarker).Assembly);
+    services.AddValidatorsFromAssembly(applicationAssembly);
 
     services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 

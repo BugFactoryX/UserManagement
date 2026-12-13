@@ -1,9 +1,13 @@
 ﻿<TelerikButton ThemeColor="ThemeColor.Info"
-               Enabled="@(Items.Count > 0)"
+               Enabled="@(Items.Count > 0 && !isExporting)"
                OnClick="@ExportXmlAsync">
     Export XML
 </TelerikButton>
 
+@if (exportError is not null)
+{
+    <div class="text-danger" role="alert">@exportError</div>
+}
 
 <TelerikGrid TItem="UserGridViewModel"
              Data="@Items"
@@ -52,31 +56,50 @@
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
     private TelerikGrid<UserGridViewModel>? _grid;
+    private bool isExporting;
+    private string? exportError;
 
     private async Task ExportXmlAsync()
     {
-        if (_grid is null || Items.Count == 0) 
+        if (_grid is null || Items.Count == 0 || isExporting)
             return;
 
-        var state = _grid.GetState();
+        isExporting = true;
+        exportError = null;
 
-        var request = new DataSourceRequest
+        try
         {
-            Filters = state.FilterDescriptors?.ToList(),
-            Sorts = state.SortDescriptors?.ToList()
-        };
+            var state = _grid.GetState();
+            var request = new DataSourceRequest
+            {
+                Filters = state.FilterDescriptors?.ToList(),
+                Sorts = state.SortDescriptors?.ToList()
+            };
 
-        var exportDs = Items.AsQueryable().ToDataSourceResult(request);
-        var exportItems = (exportDs.Data as IEnumerable<UserGridViewModel>)?.ToList() ?? new List<UserGridViewModel>();
+            var exportDs = Items.AsQueryable().ToDataSourceResult(request);
+            var exportItems = (exportDs.Data as IEnumerable<UserGridViewModel>)?.ToList();
+            if (exportItems is null || exportItems.Count == 0)
+            {
+                exportError = "No users match the current filters.";
+                return;
+            }
 
-        if (exportItems.Count == 0) return;
+            var result = await Mediator.Send(exportItems.ToExportUsersXmlQuery());
+            if (!result.IsSuccess || result.Value is not { } file)
+            {
+                exportError = result.Error?.Message ?? "The XML export could not be completed.";
+                return;
+            }
 
-        var query = exportItems.ToExportUsersXmlQuery();
-        var result = await Mediator.Send(query);
-
-        if (!result.IsSuccess) return;
-
-        var file = result.Value!;
-        await JS.InvokeVoidAsync("downloadFileFromBytes", file.FileName, file.ContentType, file.Content);
+            await JS.InvokeVoidAsync("downloadFileFromBytes", file.FileName, file.ContentType, file.Content);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            exportError = "The XML export could not be completed.";
+        }
+        finally
+        {
+            isExporting = false;
+        }
     }
 }

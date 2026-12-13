@@ -4,9 +4,13 @@ public sealed class UserAuthorizationFixture : IAsyncLifetime
 {
   private readonly DirectoryInfo _dataDirectory = Directory.CreateTempSubdirectory("UserManagement-authorization-");
 
-  public UserAuthorizationFixture()
+  public UserAuthorizationFixture() : this(null)
   {
-    Factory = new CustomWebApplicationFactory(_dataDirectory.FullName);
+  }
+
+  internal UserAuthorizationFixture(TimeProvider? clock)
+  {
+    Factory = new CustomWebApplicationFactory(_dataDirectory.FullName, clock: clock);
   }
 
   public CustomWebApplicationFactory Factory { get; }

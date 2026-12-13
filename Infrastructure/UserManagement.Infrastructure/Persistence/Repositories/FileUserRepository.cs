@@ -34,8 +34,15 @@ internal class FileUserRepository(IFileDbContext _context, IFileAuditWriter _aud
   public async Task<User?> GetByUsernameAsync(string username, CancellationToken ct)
   {
     var state = await _context.ReadStateAsync(ct);
-    var credential = state.Credentials.FirstOrDefault(x => x.UserName.Equals(username, StringComparison.OrdinalIgnoreCase));
-    if (credential is null) return null;
+    var name = username.Trim();
+    var matches = state.Credentials.Where(x => StringComparer.OrdinalIgnoreCase.Equals(x.UserName, name))
+      .Take(2).ToArray();
+    if (matches.Length != 1)
+    {
+      return null;
+    }
+
+    var credential = matches[0];
     var profileRecord = state.Users.FirstOrDefault(x => x.UserId == credential.UserId);
     if (profileRecord is null) return null;
 
@@ -59,6 +66,12 @@ internal class FileUserRepository(IFileDbContext _context, IFileAuditWriter _aud
       if (state.Credentials.Any(credential => credential.UserId == user.Id))
       {
         throw new InvalidOperationException("User credentials already exist.");
+      }
+
+      var name = user.Credential.UserName.Trim();
+      if (state.Credentials.Any(credential => StringComparer.OrdinalIgnoreCase.Equals(credential.UserName, name)))
+      {
+        throw new UserNameConflictException();
       }
 
       state.Users.Add(user.Profile.ToProfileRecord());
@@ -89,6 +102,13 @@ internal class FileUserRepository(IFileDbContext _context, IFileAuditWriter _aud
           expectedProfileVersion != UserMapper.ToUser(currentCredential, currentProfile).Profile.GetProfileVersion(currentCredential.UserName))
       {
         return Task.FromResult(Result<string>.Fail(ErrorType.Conflict, "The profile changed. Reload it before saving again."));
+      }
+
+      var name = userName.Trim();
+      if (state.Credentials.Any(credential => credential.UserId != profile.UserId &&
+          StringComparer.OrdinalIgnoreCase.Equals(credential.UserName, name)))
+      {
+        return Task.FromResult(Result<string>.Fail(ErrorType.Conflict, UserNameConflictException.ConflictMessage));
       }
 
       var updatedProfile = profile.ToProfileRecord();
