@@ -1,10 +1,12 @@
-<h1 align="center">
-  <img src="docs/assets/user-management-banner.svg" width="900" alt="UserManagement">
-</h1>
+<p align="center">
+  <img src="docs/assets/user-management-banner.svg" width="900" alt="">
+</p>
+
+<h1 align="center">UserManagement</h1>
 
 <p align="center">
   Manage user profiles in a Telerik grid and export filtered results as XML.
-  This .NET 10 Blazor demo brings together cookie authentication, CQRS, and local CSV storage.
+  This .NET 10 Blazor Interactive Server demo uses cookie authentication, CQRS, and local CSV storage.
 </p>
 
 <p align="center">
@@ -27,7 +29,7 @@
 | Area | What you can do |
 | --- | --- |
 | User management | Create, edit, and delete profiles. Filter, sort, and page through users in a Telerik grid. |
-| Authentication | Sign in and out with cookies. The server checks access to user pages and operations, enforces session expiration, and limits sign-in attempts. |
+| Authentication and authorization | Sign in and out with cookies. The server checks access to user pages and operations, enforces session expiration, and limits sign-in attempts. |
 | XML export | Download the filtered, sorted result set, including matches beyond the current grid page. |
 | CSV storage | Store profiles and hashed credentials locally. FileDb coordinates profile and credential writes, supports recovery from interrupted saves, and records profile edits and deletions in the audit file. |
 
@@ -52,7 +54,7 @@ For deployment, set `FileDb__UsersPath`, `FileDb__CredentialsPath`, `FileDb__Use
 
 ## Architecture
 
-The Web project connects the Blazor UI and cookie endpoints to MediatR commands and queries. FluentValidation checks requests in Application, and Infrastructure implements the storage and authentication contracts.
+The demo follows Clean Architecture. The Web project connects the Blazor UI and cookie endpoints to MediatR commands and queries. FluentValidation checks requests in Application, and Infrastructure implements the storage and authentication contracts.
 
 ```mermaid
 flowchart LR
@@ -73,7 +75,7 @@ flowchart LR
 
 ## Testing
 
-Run the Release build and the xUnit suite from the repository root. The tests cover authentication, protected user operations, XML export, and FileDb recovery using isolated fixtures.
+Run the Release build and the xUnit integration tests from the repository root. The tests cover authentication, protected user operations, XML export, and FileDb recovery using isolated fixtures.
 
 ```shell
 dotnet build UserManagement.slnx -c Release
