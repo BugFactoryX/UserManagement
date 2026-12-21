@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/user-management-banner.svg" width="900" alt="">
+  <img src="docs/assets/user-management-banner.svg" width="900" alt="UserManagement banner illustrating profile management, CSV storage and XML export">
 </p>
 
 <h1 align="center">UserManagement</h1>
@@ -88,3 +88,8 @@ dotnet test Tests/UserManager.Tests.Integration/UserManager.Tests.Integration.cs
 - [Repository instructions for implementation and review](AGENTS.md)
 - [Engineering guidelines](docs/engineering-guidelines.md)
 - [Coding agent setup and compatibility](docs/agent-compatibility.md)
+
+## Related Projects
+
+- [ArchitecturePatterns](https://github.com/BugFactoryX/ArchitecturePatterns) — Compare Clean Architecture with other .NET approaches to dependency and persistence boundaries.
+- [DesignPatterns](https://github.com/BugFactoryX/DesignPatterns) — Explore a runnable C# CQRS lesson and related application and data patterns.
