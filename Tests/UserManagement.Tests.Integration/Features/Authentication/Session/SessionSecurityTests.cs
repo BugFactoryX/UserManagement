@@ -24,14 +24,62 @@ public sealed class SessionSecurityTests : IAsyncLifetime
 
   [Theory]
   [InlineData("/users/new", "/users/new")]
+  [InlineData("/login", "/users")]
+  [InlineData("/", "/users")]
+  [InlineData("/login?returnUrl=%2Flogin", "/users")]
+  [InlineData("/?failed=1", "/users")]
+  [InlineData("/LOGIN/#form", "/users")]
+  [InlineData("~/login", "/users")]
+  [InlineData("~/", "/users")]
+  [InlineData("/users/../login", "/users")]
+  [InlineData("/%6Cogin", "/users")]
+  [InlineData("/users/new?next=%2Flogin#profile", "/users/new?next=%2Flogin#profile")]
+  [InlineData("/users/new#profile", "/users/new#profile")]
+  [InlineData("/users/%zz", "/users")]
+  [InlineData("/%2Fexternal.example.test", "/users")]
+  [InlineData("~/users/new", "/users/new")]
   [InlineData("https://external.example.test/", "/users")]
   [InlineData("//external.example.test/", "/users")]
+  [InlineData("/\\external.example.test/", "/users")]
+  [InlineData("relative", "/users")]
+  [InlineData("/users\r\nInvalid", "/users")]
   public async Task SignIn_RedirectsOnlyWithinTheApplication(string requested, string expected)
   {
     using var client = fixture.CreateClient();
     using var response = await new LoginClient(client).SignInAsync(LoginRequests.Valid(), requested);
     Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
     Assert.Equal(expected, response.Headers.Location?.OriginalString);
+  }
+
+  [Theory]
+  [InlineData("/login", "/login", "/users")]
+  [InlineData("/", "/", "/users")]
+  [InlineData("/login", "/LOGIN/?failed=1#form", "/users")]
+  [InlineData("/", "~/login", "/users")]
+  [InlineData("/login", "/users/new?next=%2Flogin", "/users/new?next=%2Flogin")]
+  public async Task AuthenticatedLoginPage_RedirectsOnceToTheValidatedDestination(
+    string page, string requested, string expected)
+  {
+    using var client = fixture.CreateClient();
+    await AuthSession.SignInAsTestUserAsync(client);
+    using var response = await client.GetAsync($"{page}?returnUrl={Uri.EscapeDataString(requested)}");
+    Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+    var location = Assert.IsType<Uri>(response.Headers.Location);
+    var destination = new Uri(client.BaseAddress!, location);
+    Assert.Equal(client.BaseAddress!.GetLeftPart(UriPartial.Authority), destination.GetLeftPart(UriPartial.Authority));
+    Assert.Equal(expected, destination.PathAndQuery);
+    using var target = await client.GetAsync(destination);
+    Assert.Equal(HttpStatusCode.OK, target.StatusCode);
+  }
+
+  [Theory]
+  [InlineData("/")]
+  [InlineData("/login?returnUrl=%2Flogin")]
+  public async Task FailedSignIn_DropsLoginPageDestinations(string requested)
+  {
+    using var client = fixture.CreateClient();
+    using var response = await new LoginClient(client).SignInAsync(LoginRequests.WrongCredentials(), requested);
+    AssertGenericFailure(response);
   }
 
   [Fact]

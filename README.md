@@ -35,7 +35,10 @@
 
 ## Local development
 
-Install Git and the .NET 10 SDK. Restore needs the Telerik packages from an authorized NuGet feed or an existing package cache. Set up Telerik license activation in your development environment. [Git](https://git-scm.com/downloads) · [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) · [Telerik NuGet setup](https://www.telerik.com/blazor-ui/documentation/installation/nuget) · [Telerik licensing](https://www.telerik.com/blazor-ui/documentation/installation/license-key)
+Install Git and the .NET 10 SDK. [Git](https://git-scm.com/downloads) · [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+
+- **Package restore** requires the versions in the [Web project](Presentation/UserManagement.Web/UserManagement.Web.csproj), including Telerik UI for Blazor 12.3.0. Configure NuGet.org and the [Telerik feed](https://www.telerik.com/blazor-ui/documentation/installation/nuget) in your user-level NuGet settings, or use a cache containing the required packages. For the feed, use `api-key` as the username and an authorized Telerik NuGet API key as the password.
+- **License activation** uses a separate Telerik license key for build and test. On Windows, place `telerik-license.txt` under `%AppData%\Telerik` or set `TELERIK_LICENSE_PATH` to the key file. Supply the applicable MediatR key via `MediatR__LicenseKey`. Keep credentials and keys outside the repository. [Telerik licensing](https://www.telerik.com/blazor-ui/documentation/installation/license-key) · [MediatR 14](https://www.nuget.org/packages/MediatR/14.0.0)
 
 ```shell
 git clone https://github.com/BugFactoryX/UserManagement.git
@@ -44,11 +47,11 @@ dotnet restore UserManagement.slnx
 dotnet run --project Presentation/UserManagement.Web/UserManagement.Web.csproj --launch-profile http
 ```
 
-Open [localhost:5190](http://localhost:5190). On a fresh Development run, sign in with a [demo account](Infrastructure/UserManagement.Infrastructure/Persistence/Seeding/SeedGenerator.cs), then filter the Users grid and select **Export XML**.
+Open [localhost:5190](http://localhost:5190). On a fresh Development run, use `admin@example.test` and the demo password defined in the [Development seeder](Infrastructure/UserManagement.Infrastructure/Persistence/Seeding/SeedGenerator.cs). Filter the Users grid and select **Export XML**.
 
 ### Data and configuration
 
-Development seeds demo users when both the profile and credential stores are empty. It uses `App_Data/` under the Web build output. Use disposable data for local runs. [Development settings](Presentation/UserManagement.Web/appsettings.Development.json)
+Development seeds demo users when both the profile and credential stores are empty. It uses `App_Data/` under the Web build output. Existing accounts keep their original usernames. Use disposable data for local runs. [Development settings](Presentation/UserManagement.Web/appsettings.Development.json)
 
 For deployment, set `FileDb__UsersPath`, `FileDb__CredentialsPath`, `FileDb__UserAuditPath`, and `FileDb__Delimiter`. Keep the files outside the repository and public web root, give one application process exclusive use of the store, and serve the app over HTTPS. Production requires a pre-provisioned account and applicable Telerik and MediatR licenses. [Deployment prerequisites and configuration](docs/architecture.md#deployment-prerequisites)
 

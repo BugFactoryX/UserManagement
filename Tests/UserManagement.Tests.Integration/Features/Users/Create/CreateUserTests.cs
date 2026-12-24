@@ -1,9 +1,6 @@
 ﻿namespace UserManagement.Tests.Integration.Features.Users.Create;
 
 using MediatR;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Http;
 using UserManagement.Web.Features.Users;
 
 [Collection(WebHostCollection.Name)]
@@ -21,15 +18,7 @@ public class CreateUserTests(UserAuthorizationFixture fixture)
 
     await using var scope = fixture.Factory.Services.CreateAsyncScope();
     var services = scope.ServiceProvider;
-    var authenticationRequest = new DefaultHttpContext { RequestServices = services };
-    authenticationRequest.Request.Scheme = "https";
-    authenticationRequest.Request.Host = new HostString("localhost");
-    authenticationRequest.Request.Headers.Cookie = cookie;
-    var authentication = await authenticationRequest.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-    Assert.True(authentication.Succeeded, "The cookie did not authenticate the test user's session.");
-    var provider = services.GetRequiredService<AuthenticationStateProvider>();
-    var circuit = Assert.IsAssignableFrom<IHostEnvironmentAuthenticationStateProvider>(provider);
-    circuit.SetAuthenticationState(Task.FromResult(new AuthenticationState(authentication.Principal!)));
+    AuthSession.SetCircuitPrincipal(services, await AuthSession.AuthenticateAsync(services, cookie));
 
     var request = CreateUserRequests.Valid();
     var model = new UserEditorModel

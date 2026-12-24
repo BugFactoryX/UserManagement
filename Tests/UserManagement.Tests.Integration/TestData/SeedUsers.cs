@@ -4,10 +4,10 @@ internal static class SeedUsers
 {
   public static readonly Guid TestUserId = Guid.Parse("8cdb4a83-8d27-4f0f-bd71-7198bb245e01");
   private static readonly Guid AdminUserId = Guid.Parse("2f6e7b3d-0d2d-4c7d-9d2e-5b9c10f62d1a");
-  private const string TestEmail = "test@gmail.com";
-  private const string TestPassword = "Test1234!";
-  private const string AdminEmail = "admin@gmail.com";
-  private const string AdminPassword = "Admin1234!";
+  internal const string TestEmail = "test@example.test";
+  internal const string TestPassword = "Test1234!";
+  internal const string AdminEmail = "admin@example.test";
+  internal const string AdminPassword = "Admin1234!";
 
   internal static IReadOnlyList<UserProfileRecord> BuildUsers()
     => new[]

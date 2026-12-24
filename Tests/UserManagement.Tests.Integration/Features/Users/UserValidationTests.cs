@@ -121,6 +121,32 @@ public sealed class UserValidationTests : IAsyncLifetime
   }
 
   [Fact]
+  public async Task ExportRejectsEmptyRowsAndPreservesXmlSpecialCharacters()
+  {
+    using var client = fixture.CreateClient();
+    await using var scope = fixture.Factory.Services.CreateAsyncScope();
+    var sender = await CaptureSenderAsync(client, scope.ServiceProvider);
+
+    var empty = await sender.Send(new ExportUsersXmlQuery([]));
+    Assert.Equal(ErrorType.BadRequest, empty.Error?.Type);
+    Assert.Null(empty.Value);
+
+    var row = new UserExportRow(Guid.NewGuid(), "xml-user", "xml@example.test", new DateOnly(1990, 1, 1),
+      "Pécs", "A & B <C>", "Dóra O'Neil");
+    var result = await sender.Send(new ExportUsersXmlQuery([row]));
+    Assert.True(result.IsSuccess);
+    var file = Assert.IsType<ExportFileResult>(result.Value);
+    Assert.Equal("application/xml", file.ContentType);
+    using var stream = new MemoryStream(file.Content);
+    var document = System.Xml.Linq.XDocument.Load(stream);
+    Assert.Equal("Users", document.Root!.Name.LocalName);
+    var user = Assert.Single(document.Root.Elements("User"));
+    Assert.Equal(row.UserId, (Guid)user.Element("UserId")!);
+    Assert.Equal(row.City, user.Element("City")!.Value);
+    Assert.Equal(row.FullName, user.Element("FullName")!.Value);
+  }
+
+  [Fact]
   public async Task ExportWithAnUnrepresentableLegacyValueReturnsAControlledError()
   {
     using var client = fixture.CreateClient();

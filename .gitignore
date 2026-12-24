@@ -325,6 +325,7 @@ __pycache__/
 
 # Local FileDb data and recovery artifacts
 **/App_Data*/
+*.csv
 *.csv.bak
 *.pair.pending
 telerik-license.txt

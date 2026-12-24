@@ -87,7 +87,7 @@ sequenceDiagram
     App->>Store: Execute the use case
 ```
 
-The [login page](../Presentation/UserManagement.Web/Features/Authentication/Login.razor) submits a browser form using [auth.js](../Presentation/UserManagement.Web/wwwroot/auth.js). [AuthenticationEndpoints](../Presentation/UserManagement.Web/Features/Authentication/AuthenticationEndpoints.cs) validates both auth POSTs with antiforgery and permits only local sign-in destinations. Cookie changes happen in the HTTP response through [WebCookieAuthService](../Presentation/UserManagement.Web/Features/Authentication/WebCookieAuthService.cs).
+The [login page](../Presentation/UserManagement.Web/Features/Authentication/Login.razor) submits a browser form using [auth.js](../Presentation/UserManagement.Web/wwwroot/auth.js). [AuthenticationEndpoints](../Presentation/UserManagement.Web/Features/Authentication/AuthenticationEndpoints.cs) validates both auth POSTs with antiforgery. The sign-in endpoint and the login page share `LocalDestination`. It preserves valid local destinations and sends users to `/users` when the requested target is missing, invalid, external or resolves to either login route (`/` or `/login`). Cookie changes happen in the HTTP response through [WebCookieAuthService](../Presentation/UserManagement.Web/Features/Authentication/WebCookieAuthService.cs).
 
 The default policy allows authenticated users to manage profiles. The application has no separate role-management or public registration feature. [Protected MediatR requests](../Presentation/UserManagement.Web/Features/Authentication/UserManagementAuthorizationBehavior.cs) check the same trusted session and authorization policy before executing the six user use cases. This guard covers interactive events as well as requests to protected pages.
 
@@ -150,7 +150,7 @@ Provide `FileDb__CredentialsPath`, `FileDb__UsersPath`, `FileDb__UserAuditPath` 
 
 Serve the app over HTTPS with the intended host names. If a proxy terminates TLS, configure only its trusted addresses using `Web__TrustedProxies__0`, `Web__TrustedProxies__1` and so forth. Production cookies require HTTPS. The in-memory session and rate-limit stores are local to the application process. Deployment across multiple processes would require an explicitly designed shared storage and session solution.
 
-Access to the licensed Telerik package versions and applicable Telerik and MediatR entitlements are release prerequisites. Provide Telerik activation to the build environment and the MediatR key through `MediatR__LicenseKey`. Keep actual keys outside the repository. See the [Telerik licensing instructions](https://www.telerik.com/blazor-ui/documentation/deployment/ci-cd-license-key) and [MediatR v14 licensing configuration](https://github.com/LuckyPennySoftware/MediatR/tree/v14.0.0#setting-the-license-key).
+Access to the licensed Telerik package versions and applicable Telerik and MediatR entitlements are release prerequisites. Provide Telerik activation to the build environment and the MediatR key through `MediatR__LicenseKey`. Keep actual keys outside the repository. See the [Telerik licensing instructions](https://www.telerik.com/blazor-ui/documentation/deployment/ci-cd-license-key) and [MediatR v14 licensing configuration](https://www.nuget.org/packages/MediatR/14.0.0).
 
 ## Existing controls
 

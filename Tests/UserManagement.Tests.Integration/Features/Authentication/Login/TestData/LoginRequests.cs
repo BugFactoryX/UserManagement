@@ -2,8 +2,8 @@
 
 public static class LoginRequests
 {
-  public static LoginRequest AdminCredentials() => new("admin@gmail.com", "Admin1234!");
-  public static LoginRequest Valid() => new("test@gmail.com", "Test1234!");
+  public static LoginRequest AdminCredentials() => new(SeedUsers.AdminEmail, SeedUsers.AdminPassword);
+  public static LoginRequest Valid() => new(SeedUsers.TestEmail, SeedUsers.TestPassword);
 
   public static LoginRequest WrongCredentials() => new("wrong-user", "wrong-pass");
 

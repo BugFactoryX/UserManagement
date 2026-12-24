@@ -103,6 +103,32 @@ public sealed class UserIdentityTests : IAsyncLifetime
   }
 
   [Fact]
+  public async Task ConcurrentEditsFromOneProfileVersionCommitOnlyTheWinningChanges()
+  {
+    await using var scope = fixture.Factory.Services.CreateAsyncScope();
+    var sender = await GetAuthorizedSenderAsync(scope.ServiceProvider);
+    var user = await CreateUserAsync(sender);
+    var query = new GetUserByIdQuery(user.UserId);
+    var original = (await sender.Send(query)).Value!;
+    var edit = original.ToUserModel().ToUpdateUserCommand(original.BirthDate) with
+    {
+      ExpectedProfileVersion = original.ProfileVersion
+    };
+
+    var results = await Task.WhenAll(
+      sender.Send(edit with { City = "Pécs" }),
+      sender.Send(edit with { City = "Debrecen" }));
+
+    var winner = Assert.Single(results, result => result.IsSuccess);
+    var rejected = Assert.Single(results, result => !result.IsSuccess);
+    Assert.Equal(UserManagement.Application.Common.ErrorType.Conflict, rejected.Error?.Type);
+    var saved = (await sender.Send(query)).Value!;
+    Assert.Equal(results[0].IsSuccess ? "Pécs" : "Debrecen", saved.City);
+    Assert.Equal(winner.Value!.ProfileVersion, saved.ProfileVersion);
+    Assert.NotEqual(original.ProfileVersion, saved.ProfileVersion);
+  }
+
+  [Fact]
   public async Task PasswordChange_RejectsOldPasswordAndSurvivesAStaleProfileSave()
   {
     await using var scope = fixture.Factory.Services.CreateAsyncScope();

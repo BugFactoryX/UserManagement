@@ -56,7 +56,29 @@ public static class AuthenticationEndpoints
   }
 
   internal static string LocalDestination(string? returnUrl)
-    => returnUrl is not null && RedirectHttpResult.IsLocalUrl(returnUrl) ? returnUrl : "/users";
+  {
+    if (returnUrl is null || !RedirectHttpResult.IsLocalUrl(returnUrl))
+    {
+      return "/users";
+    }
+
+    var destination = returnUrl[0] == '~' ? returnUrl[1..] : returnUrl;
+    // Resolve dot segments before checking the route. Keep the original query and fragment.
+    if (!Uri.TryCreate("https://localhost" + destination, UriKind.Absolute, out var uri) ||
+        !uri.IsWellFormedOriginalString())
+    {
+      return "/users";
+    }
+
+    var path = Uri.UnescapeDataString(uri.AbsolutePath);
+    if (!RedirectHttpResult.IsLocalUrl(path) || path.Contains('\\') ||
+        path.TrimEnd('/').Equals("/login", StringComparison.OrdinalIgnoreCase) || path == "/")
+    {
+      return "/users";
+    }
+
+    return destination;
+  }
 
   private static async Task<IResult> SignOutAsync(
     HttpContext http, IAntiforgery antiforgery, IWebAuthService webAuth, CancellationToken ct)

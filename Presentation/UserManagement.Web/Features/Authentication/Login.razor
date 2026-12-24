@@ -89,8 +89,7 @@
         var state = await AuthStateProvider.GetAuthenticationStateAsync();
         if (state.User.Identity?.IsAuthenticated == true)
         {
-            var destination = AuthenticationEndpoints.LocalDestination(ReturnUrl);
-            Nav.NavigateTo(destination.StartsWith("~/", StringComparison.Ordinal) ? destination[1..] : destination, forceLoad: true);
+            Nav.NavigateTo(AuthenticationEndpoints.LocalDestination(ReturnUrl), forceLoad: true);
         }
     }
 

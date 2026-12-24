@@ -6,7 +6,7 @@ public static class CreateUserRequests
     => new(
       UserId: Guid.Empty,
       UserName: "john.doe",
-      Email: "john.doe@test.local",
+      Email: "john.doe@example.test",
       Password: "StrongPass123!",
       FirstName: "John",
       LastName: "Doe",
