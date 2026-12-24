@@ -10,6 +10,6 @@ internal sealed class GetUserByIdHandler(IFileUserRepository userRepository)
     if (user is null)
       return Result<GetUserByIdResponse>.Fail(ErrorType.NotFound, "User not found.");
 
-    return Result<GetUserByIdResponse>.Ok(user.ToResponse());
+    return Result<GetUserByIdResponse>.Ok(user.ToDetailsResponse());
   }
 }

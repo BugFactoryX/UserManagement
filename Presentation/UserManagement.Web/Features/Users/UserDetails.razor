@@ -1,0 +1,152 @@
+﻿@page "/users/{UserId:guid}"
+@attribute [Authorize]
+@using UserManagement.Application.Abstractions.Persistence
+
+<h3>User details</h3>
+
+@if (edit is not { IsLoading: false } current)
+{
+    <p>Loading...</p>
+}
+else if (!string.IsNullOrWhiteSpace(current.LoadError))
+{
+    <div class="text-danger" role="alert">@current.LoadError</div>
+    <TelerikButton OnClick="@(() => ReloadAsync(current))">Reload</TelerikButton>
+    <TelerikButton ThemeColor="ThemeColor.Light" OnClick="GoBack">Back</TelerikButton>
+}
+else if (current.Model is { } model)
+{
+    <UserDetailsForm @key="current"
+                     Model="model"
+                     BirthDate="current.BirthDate"
+                     BirthDateChanged="@(value => current.BirthDate = value)"
+                     IsSaving="current.IsSaving"
+                     CanSave="@(current.ProfileVersion is not null)"
+                     SaveMessage="@current.SaveMessage"
+                     SaveError="@current.SaveError"
+                     ValidationErrors="@current.ValidationErrors"
+                     OnBack="GoBack"
+                     OnSave="@(() => UpdateAsync(current))" />
+    @if (current.SaveError is not null)
+    {
+        <TelerikButton Enabled="@(!current.IsSaving)" OnClick="@(() => ReloadAsync(current))">Reload</TelerikButton>
+    }
+}
+
+@code {
+    [Parameter] public Guid UserId { get; set; }
+
+    private EditView? edit;
+
+    [Inject] private IMediator Mediator { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    protected override Task OnParametersSetAsync() => edit?.UserId == UserId
+        ? Task.CompletedTask
+        : LoadAsync(UserId);
+
+    private Task ReloadAsync(EditView current) => current == edit && !current.IsSaving
+        ? LoadAsync(current.UserId)
+        : Task.CompletedTask;
+
+    private async Task LoadAsync(Guid userId)
+    {
+        var current = new EditView(userId);
+        edit = current;
+
+        try
+        {
+            var result = await Mediator.Send(new GetUserByIdQuery(current.UserId));
+
+            if (result.IsSuccess && result.Value is not null)
+            {
+                current.Model = result.Value.ToUserModel();
+                current.ProfileVersion = result.Value.ProfileVersion;
+                current.BirthDate = current.Model.BirthDate.ToDateTime(TimeOnly.MinValue);
+            }
+            else
+            {
+                current.LoadError = result.Error?.Message ?? "User not found.";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            current.LoadError = "User data could not be loaded.";
+        }
+        finally
+        {
+            current.IsLoading = false;
+        }
+    }
+
+    private async Task UpdateAsync(EditView current)
+    {
+        var model = current.Model;
+        if (current != edit || current.UserId != UserId ||
+            model is null || current.ProfileVersion is null || current.IsSaving)
+        {
+            return;
+        }
+
+        current.IsSaving = true;
+        current.SaveError = null;
+        current.SaveMessage = null;
+        current.ValidationErrors = null;
+
+        try
+        {
+            var birthDateOnly = DateOnly.FromDateTime(current.BirthDate);
+            var cmd = model.ToUpdateUserCommand(birthDateOnly) with { ExpectedProfileVersion = current.ProfileVersion };
+            var result = await Mediator.Send(cmd);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                current.ProfileVersion = result.Value.ProfileVersion;
+                model.Password = string.Empty;
+                current.SaveMessage = "Saved successfully.";
+            }
+            else if (result.Error?.ValidationErrors is { Count: > 0 } errors)
+            {
+                current.ValidationErrors = errors;
+            }
+            else
+            {
+                current.SaveError = result.Error?.Message ?? "Save failed.";
+            }
+        }
+        catch (UserAuditWriteException ex)
+        {
+            model.Password = string.Empty;
+            current.ProfileVersion = null;
+            current.SaveError = ex.Message + " Reload the profile before editing again.";
+        }
+        catch (FormatException)
+        {
+            current.SaveError = "User data could not be saved in the current CSV format.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            current.ProfileVersion = null;
+            current.SaveError = "User data is temporarily unavailable. Reload the page before retrying.";
+        }
+        finally
+        {
+            current.IsSaving = false;
+        }
+    }
+
+    private void GoBack() => Nav.NavigateTo("/users");
+
+    private sealed class EditView(Guid userId)
+    {
+        public Guid UserId { get; } = userId;
+        public UserEditorModel? Model { get; set; }
+        public string? ProfileVersion { get; set; }
+        public DateTime BirthDate { get; set; }
+        public bool IsLoading { get; set; } = true;
+        public bool IsSaving { get; set; }
+        public string? LoadError { get; set; }
+        public string? SaveError { get; set; }
+        public string? SaveMessage { get; set; }
+        public IReadOnlyDictionary<string, string[]>? ValidationErrors { get; set; }
+    }
+}

@@ -13,6 +13,6 @@
     <Project Path="Presentation/UserManagement.Web/UserManagement.Web.csproj" />
   </Folder>
   <Folder Name="/Tests/">
-    <Project Path="Tests/UserManager.Tests.Integration/UserManager.Tests.Integration.csproj" Id="98857746-0822-41e3-ac43-8c0b9b9497b7" />
+    <Project Path="Tests/UserManagement.Tests.Integration/UserManagement.Tests.Integration.csproj" Id="98857746-0822-41e3-ac43-8c0b9b9497b7" />
   </Folder>
 </Solution>

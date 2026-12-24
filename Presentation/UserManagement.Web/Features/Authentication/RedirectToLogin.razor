@@ -1,0 +1,10 @@
+@using Microsoft.AspNetCore.WebUtilities
+@inject NavigationManager Nav
+
+@code {
+    protected override void OnInitialized()
+    {
+        var returnUrl = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        Nav.NavigateTo(QueryHelpers.AddQueryString("/login", "returnUrl", returnUrl), forceLoad: true);
+    }
+}

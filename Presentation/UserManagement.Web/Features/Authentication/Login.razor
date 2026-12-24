@@ -1,0 +1,120 @@
+﻿@page "/"
+@page "/login"
+
+<section class="auth-shell">
+    <TelerikCard Class="auth-card">
+        <CardBody>
+            <TelerikStackLayout Orientation="@StackLayoutOrientation.Horizontal" Class="auth-stack">
+                <div class="auth-info">
+                    <h1>Welcome</h1>
+                    <p>Sign in to manage users and keep profiles up to date across your system.</p>
+                    <ul>
+                        <li>Fast access with Telerik UI</li>
+                        <li>Responsive layout for any device</li>
+                        <li>Simple, clear user management</li>
+                    </ul>
+                </div>
+
+                <div class="auth-form">
+                    <h2 class="k-h5 mb-3">Login</h2>
+                    <div id="sign-in-token" hidden><AntiforgeryToken /></div>
+
+                    <TelerikForm Model="@loginUser" OnSubmit="@OnSubmit" Class="form-grid">
+                        <FormItems>
+                            <FormItem LabelText="Username">
+                                <Template>
+                                    <TelerikTextBox @bind-Value="loginUser.UserName"
+                                                    DebounceDelay="0"
+                                                    Enabled="@(RendererInfo.IsInteractive && !isBusy)"
+                                                    Id="login-username"
+                                                    AutoComplete="username"
+                                                    Placeholder="Enter username"
+                                                    Width="100%" />
+                                </Template>
+                            </FormItem>
+
+                            <FormItem LabelText="Password">
+                                <Template>
+                                    <TelerikTextBox @bind-Value="loginUser.Password"
+                                                    DebounceDelay="0"
+                                                    Enabled="@(RendererInfo.IsInteractive && !isBusy)"
+                                                    Id="login-password"
+                                                    AutoComplete="current-password"
+                                                    Placeholder="Enter password"
+                                                    Width="100%"
+                                                    Password="true" />
+                                </Template>
+                            </FormItem>
+                        </FormItems>
+
+                        <FormButtons>
+                            <TelerikButton ButtonType="ButtonType.Submit"
+                                           ThemeColor="ThemeColor.Primary"
+                                           Enabled="@(RendererInfo.IsInteractive && !isBusy)">
+                                @(isBusy ? "Signing in..." : "Sign in")
+                            </TelerikButton>
+                        </FormButtons>
+                    </TelerikForm>
+
+                    @if (SignInError is { } message)
+                    {
+                        <div class="auth-status text-danger" role="alert">@message</div>
+                    }
+                </div>
+            </TelerikStackLayout>
+        </CardBody>
+    </TelerikCard>
+</section>
+
+@code {
+    private readonly LoginFormModel loginUser = new();
+    private string? errorMessage;
+    private bool isBusy;
+
+    [SupplyParameterFromQuery(Name = "failed")]
+    private string? Failed { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    private string? SignInError => errorMessage ??
+        (Failed == "1" ? "Sign-in failed. Check your username and password." : null);
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            var destination = AuthenticationEndpoints.LocalDestination(ReturnUrl);
+            Nav.NavigateTo(destination.StartsWith("~/", StringComparison.Ordinal) ? destination[1..] : destination, forceLoad: true);
+        }
+    }
+
+    private async Task OnSubmit()
+    {
+        if (isBusy)
+            return;
+
+        isBusy = true;
+        errorMessage = null;
+
+        try
+        {
+            await JS.InvokeVoidAsync("postSignIn",
+                "/auth/signin",
+                loginUser.UserName,
+                loginUser.Password,
+                AuthenticationEndpoints.LocalDestination(ReturnUrl));
+            loginUser.Password = string.Empty;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            errorMessage = "The sign-in form could not be submitted. Please try again.";
+            isBusy = false;
+        }
+    }
+}

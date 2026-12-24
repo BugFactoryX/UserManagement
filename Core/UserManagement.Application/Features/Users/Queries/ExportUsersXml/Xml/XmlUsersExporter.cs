@@ -1,4 +1,8 @@
-﻿namespace UserManagement.Application.Features.Users.Queries.ExportUsersXml.Xml;
+﻿using System.Text;
+using System.Xml;
+using System.Xml.Serialization;
+
+namespace UserManagement.Application.Features.Users.Queries.ExportUsersXml.Xml;
 
 public static class XmlUsersExporter
 {

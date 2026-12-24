@@ -1,0 +1,183 @@
+@page "/users"
+@attribute [Authorize]
+@using UserManagement.Application.Abstractions.Persistence
+
+<ErrorBoundary @ref="errorBoundary">
+    <ChildContent>
+        <TelerikButton OnClick="@LoadUsersAsync" Enabled="@CanManageUsers">Refresh</TelerikButton>
+
+        <TelerikButton ThemeColor="ThemeColor.Primary"
+                       Enabled="@CanManageUsers"
+                       OnClick="@GoToNew">
+            New
+        </TelerikButton>
+        <UsersGrid Items="users"
+                   ActionsEnabled="@CanManageUsers"
+                   OnEdit="GoToDetails"
+                   OnDeleteRequested="AskDelete" />
+
+        <DeleteUserDialog Visible="@(pendingDelete is not null)"
+                          VisibleChanged="@OnDeleteWindowVisibleChanged"
+                          User="@pendingDelete"
+                          IsDeleting="isDeleting"
+                          OnCancel="@CancelDelete"
+                          OnConfirm="@ConfirmDeleteAsync" />
+
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="text-danger" role="alert">@errorMessage</div>
+        }
+    </ChildContent>
+
+    <ErrorContent>
+        <div style="padding:12px;border:1px solid #c00;">
+            Unable to display users.
+        </div>
+
+        <button @onclick="RecoverAsync">Try again</button>
+    </ErrorContent>
+</ErrorBoundary>
+
+@code {
+    private IReadOnlyList<UserGridViewModel> users = Array.Empty<UserGridViewModel>();
+    private string? errorMessage;
+    private bool isLoading;
+    private bool isDeleting;
+    private UserGridViewModel? pendingDelete;
+    private ErrorBoundary? errorBoundary;
+    private bool CanManageUsers => RendererInfo.IsInteractive && !isLoading && !isDeleting;
+
+    [Inject] private IMediator Mediator { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (RendererInfo.IsInteractive)
+        {
+            await LoadUsersAsync();
+        }
+    }
+
+    private async Task RecoverAsync()
+    {
+        errorBoundary?.Recover();
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        if (isLoading || isDeleting)
+        {
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            var result = await Mediator.Send(new GetUsersQuery());
+            if (result.IsSuccess && result.Value is not null)
+            {
+                users = result.Value.ToUserModels();
+            }
+            else
+            {
+                users = Array.Empty<UserGridViewModel>();
+                errorMessage = result.Error?.Message ?? "Unable to load users.";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            users = Array.Empty<UserGridViewModel>();
+            errorMessage = "Unable to load users. Try Refresh again when storage is available.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void GoToDetails(UserGridViewModel model)
+    {
+        if (!isLoading && !isDeleting)
+        {
+            Nav.NavigateTo($"/users/{model.UserId}");
+        }
+    }
+
+    private void AskDelete(UserGridViewModel user)
+    {
+        if (!isLoading && !isDeleting)
+        {
+            pendingDelete = user;
+        }
+    }
+
+    private void CancelDelete()
+    {
+        if (!isDeleting)
+        {
+            pendingDelete = null;
+        }
+    }
+
+    private void OnDeleteWindowVisibleChanged(bool visible)
+    {
+        if (!visible)
+        {
+            CancelDelete();
+        }
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (pendingDelete is null || isDeleting || isLoading)
+        {
+            return;
+        }
+
+        var userId = pendingDelete.UserId;
+        isDeleting = true;
+        errorMessage = null;
+        try
+        {
+            var result = await Mediator.Send(new DeleteUserCommand(userId));
+            if (result.IsSuccess && result.Value)
+            {
+                users = users.Where(user => user.UserId != userId).ToList();
+            }
+            else
+            {
+                if (result.Error?.Type == ErrorType.Unauthorized)
+                {
+                    users = Array.Empty<UserGridViewModel>();
+                }
+
+                errorMessage = result.Error?.Message ?? "Delete failed.";
+            }
+        }
+        catch (UserAuditWriteException ex)
+        {
+            errorMessage = ex.Message;
+            users = users.Where(user => user.UserId != userId).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            errorMessage = "User data could not be deleted. Reload the list before retrying.";
+        }
+        finally
+        {
+            pendingDelete = null;
+            isDeleting = false;
+        }
+    }
+
+    private void GoToNew()
+    {
+        if (!isLoading && !isDeleting)
+        {
+            Nav.NavigateTo("/users/new");
+        }
+    }
+}

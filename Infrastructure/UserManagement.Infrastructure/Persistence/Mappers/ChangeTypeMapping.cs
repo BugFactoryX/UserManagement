@@ -1,4 +1,4 @@
-﻿namespace UserManagement.Infrastructure.Persistence.Mappers;
+namespace UserManagement.Infrastructure.Persistence.Mappers;
 
 public static class ChangeTypeMapping
 {
@@ -7,6 +7,7 @@ public static class ChangeTypeMapping
     "UpdateProfile" => ChangeType.UpdateProfile,
     "ChangePassword" => ChangeType.ChangePassword,
     "Create" => ChangeType.Create,
+    "DeleteUser" => ChangeType.DeleteUser,
     _ => ChangeType.Default
   };
 
@@ -15,6 +16,7 @@ public static class ChangeTypeMapping
     ChangeType.UpdateProfile => "UpdateProfile",
     ChangeType.ChangePassword => "ChangePassword",
     ChangeType.Create => "Create",
+    ChangeType.DeleteUser => "DeleteUser",
     _ => "Default"
   };
 }

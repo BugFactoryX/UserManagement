@@ -46,9 +46,11 @@ public sealed class ValidationBehavior<TRequest, TResponse>(
 
     if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(Result<>))
     {
-      var valueType = t.GetGenericArguments()[0];
-      var method = typeof(Result<>).MakeGenericType(valueType).GetMethod(nameof(Result<int>.Validation));
-      return (T)method!.Invoke(null, [failures])!;
+      var method = t.GetMethod(nameof(Result<int>.Validation));
+      if (method?.Invoke(null, [failures]) is T response)
+      {
+        return response;
+      }
     }
 
     throw new InvalidOperationException($"ValidationBehavior cannot create response for {typeof(T).Name}");

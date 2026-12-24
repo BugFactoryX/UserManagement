@@ -323,6 +323,12 @@ __pycache__/
 # Tabs Studio
 *.tss
 
+# Local FileDb data and recovery artifacts
+**/App_Data*/
+*.csv.bak
+*.pair.pending
+telerik-license.txt
+
 # Telerik's JustMock configuration file
 *.jmconfig
 

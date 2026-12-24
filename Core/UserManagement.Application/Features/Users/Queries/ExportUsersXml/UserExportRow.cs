@@ -1,7 +1,10 @@
-﻿namespace UserManagement.Application.Features.Users.Queries.ExportUsersXml;
+namespace UserManagement.Application.Features.Users.Queries.ExportUsersXml;
 
-public sealed record ExportFileResult(
-    byte[] Content,
-    string ContentType,
-    string FileName
-);
+public sealed record UserExportRow(
+  Guid UserId,
+  string UserName,
+  string Email,
+  DateOnly BirthDate,
+  string BirthPlace,
+  string City,
+  string FullName);

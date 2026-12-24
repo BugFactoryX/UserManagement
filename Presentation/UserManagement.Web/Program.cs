@@ -1,5 +1,3 @@
-using UserManagement.Web.Endpoints;
-
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Net;
 
@@ -13,8 +11,8 @@ builder.Services
 
 builder.Services.AddTelerikBlazor();
 
-builder.Services.AddWeb(builder.Configuration);
-builder.Services.AddInfrastructor(builder.Configuration, seedDemoUsers: builder.Environment.IsDevelopment());
+builder.Services.AddWeb();
+builder.Services.AddInfrastructure(builder.Configuration, seedDemoUsers: builder.Environment.IsDevelopment());
 builder.Services.AddApplication(builder.Configuration);
 
 var app = builder.Build();

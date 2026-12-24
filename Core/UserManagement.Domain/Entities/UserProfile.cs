@@ -9,5 +9,4 @@ public class UserProfile
   public DateOnly BirthDate { get; set; }
   public string BirthPlace { get; set; } = default!;
   public string City { get; set; } = default!;
-  public DateTime UpdatedAtUtc { get; set; }
 }

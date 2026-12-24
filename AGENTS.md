@@ -38,7 +38,7 @@ Run the applicable commands from the repository root with an SDK that supports `
 
 ```shell
 dotnet build UserManagement.slnx
-dotnet test Tests/UserManager.Tests.Integration/UserManager.Tests.Integration.csproj
+dotnet test Tests/UserManagement.Tests.Integration/UserManagement.Tests.Integration.csproj
 ```
 
 Apply the [verification and review requirements](docs/engineering-guidelines.md#verification-and-review) to the entire diff and report findings with evidence, impact and file locations.

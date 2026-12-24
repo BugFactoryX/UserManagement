@@ -1,6 +1,6 @@
 ﻿namespace UserManagement.Infrastructure.Authentication;
 
-using UserManagement.Application.Mapping;
+using UserManagement.Application.Features.Authentication.Login;
 
 public class FileAuthenticationService(
   IFileUserRepository users, IPasswordHasher hasher, LoginFailureLimiter failures) : IAuthenticationService

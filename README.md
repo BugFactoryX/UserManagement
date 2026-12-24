@@ -13,7 +13,7 @@
   <a href="https://dotnet.microsoft.com/en-us/download/dotnet/10.0"><img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4"></a>
   <a href="Presentation/UserManagement.Web"><img alt="UI: Blazor Interactive Server" src="https://img.shields.io/badge/UI-Blazor%20Interactive%20Server-275DAD"></a>
   <a href="Infrastructure/UserManagement.Infrastructure/Persistence"><img alt="Storage: CSV" src="https://img.shields.io/badge/Storage-CSV-087A70"></a>
-  <a href="Tests/UserManager.Tests.Integration"><img alt="Testing: xUnit" src="https://img.shields.io/badge/Testing-xUnit-36566E"></a>
+  <a href="Tests/UserManagement.Tests.Integration"><img alt="Testing: xUnit" src="https://img.shields.io/badge/Testing-xUnit-36566E"></a>
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@
 | User management | Create, edit, and delete profiles. Filter, sort, and page through users in a Telerik grid. |
 | Authentication and authorization | Sign in and out with cookies. The server checks access to user pages and operations, enforces session expiration, and limits sign-in attempts. |
 | XML export | Download the filtered, sorted result set, including matches beyond the current grid page. |
-| CSV storage | Store profiles and hashed credentials locally. FileDb coordinates profile and credential writes, supports recovery from interrupted saves, and records profile edits and deletions in the audit file. |
+| CSV storage | Store profiles and hashed credentials locally. FileDb coordinates profile and credential writes, supports recovery from interrupted saves, and records committed user creation, profile updates, password changes and deletions in the audit file. |
 
 ## Local development
 
@@ -44,17 +44,17 @@ dotnet restore UserManagement.slnx
 dotnet run --project Presentation/UserManagement.Web/UserManagement.Web.csproj --launch-profile http
 ```
 
-Open [localhost:5190](http://localhost:5190). On a fresh Development run, sign in with a [demo account](Infrastructure/UserManagement.Infrastructure/SeedGenerators/SeedGenerator.cs), then filter the Users grid and select **Export XML**.
+Open [localhost:5190](http://localhost:5190). On a fresh Development run, sign in with a [demo account](Infrastructure/UserManagement.Infrastructure/Persistence/Seeding/SeedGenerator.cs), then filter the Users grid and select **Export XML**.
 
 ### Data and configuration
 
 Development seeds demo users when both the profile and credential stores are empty. It uses `App_Data/` under the Web build output. Use disposable data for local runs. [Development settings](Presentation/UserManagement.Web/appsettings.Development.json)
 
-For deployment, set `FileDb__UsersPath`, `FileDb__CredentialsPath`, `FileDb__UserAuditPath`, and `FileDb__Delimiter`. Give one application process exclusive use of the local store and serve the app over HTTPS. Configure Telerik activation for the build and supply the MediatR license key through `MediatR__LicenseKey` for the server runtime. [FileDb configuration](Infrastructure/UserManagement.Infrastructure/DependencyInjection/ServiceCollectionExtensions.cs) · [Telerik deployment keys](https://www.telerik.com/blazor-ui/documentation/deployment/ci-cd-license-key) · [MediatR licensing](https://github.com/LuckyPennySoftware/MediatR/tree/v14.0.0#setting-the-license-key)
+For deployment, set `FileDb__UsersPath`, `FileDb__CredentialsPath`, `FileDb__UserAuditPath`, and `FileDb__Delimiter`. Keep the files outside the repository and public web root, give one application process exclusive use of the store, and serve the app over HTTPS. Production requires a pre-provisioned account and applicable Telerik and MediatR licenses. [Deployment prerequisites and configuration](docs/architecture.md#deployment-prerequisites)
 
 ## Architecture
 
-The demo follows Clean Architecture. The Web project connects the Blazor UI and cookie endpoints to MediatR commands and queries. FluentValidation checks requests in Application, and Infrastructure implements the storage and authentication contracts.
+The demo follows Clean Architecture with feature-oriented Application and Web projects. The Web project connects the Blazor UI and cookie endpoints to MediatR commands and queries. FluentValidation checks requests in Application, and Infrastructure implements the storage and authentication contracts. [Feature organization](docs/architecture.md#feature-organization)
 
 ```mermaid
 flowchart LR
@@ -71,15 +71,15 @@ flowchart LR
 | [Application](Core/UserManagement.Application) | Commands, queries, request validation, and persistence contracts. |
 | [Domain](Core/UserManagement.Domain) | Profile, credential, and audit models. |
 | [Infrastructure](Infrastructure/UserManagement.Infrastructure) | CSV persistence and recovery, PBKDF2 password hashing, and Development seeding. |
-| [Integration tests](Tests/UserManager.Tests.Integration) | Application and host behavior on isolated test data. |
+| [Integration tests](Tests/UserManagement.Tests.Integration) | Application and host behavior on isolated test data. |
 
 ## Testing
 
-Run the Release build and the xUnit integration tests from the repository root. The tests cover authentication, protected user operations, XML export, and FileDb recovery using isolated fixtures.
+Run the Release build and the xUnit integration tests from the repository root. The tests cover authentication and sessions, protected user operations, XML export, audit behavior, validation, project boundaries and FileDb recovery using isolated fixtures.
 
 ```shell
 dotnet build UserManagement.slnx -c Release
-dotnet test Tests/UserManager.Tests.Integration/UserManager.Tests.Integration.csproj -c Release
+dotnet test Tests/UserManagement.Tests.Integration/UserManagement.Tests.Integration.csproj -c Release
 ```
 
 ## Project documentation

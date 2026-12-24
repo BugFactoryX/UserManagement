@@ -1,10 +1,10 @@
 ﻿namespace UserManagement.Application.Features.Users.Commands.Delete;
 
-public sealed class DeleteUserCommandHandler : IRequestHandler<DeleteUserCommand, Result<bool>>
+public sealed class DeleteUserHandler : IRequestHandler<DeleteUserCommand, Result<bool>>
 {
   private readonly IFileUserRepository _repository;
 
-  public DeleteUserCommandHandler(IFileUserRepository repository)
+  public DeleteUserHandler(IFileUserRepository repository)
   {
     _repository = repository;
   }

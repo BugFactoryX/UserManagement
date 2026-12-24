@@ -1,71 +1,83 @@
-﻿namespace UserManagement.Infrastructure.Persistence.Repositories;
-
 using UserManagement.Application.Common;
-using UserManagement.Application.Mapping;
+using UserManagement.Application.Features.Users;
 
-internal class FileUserRepository(IFileDbContext _context, IFileAuditWriter _audit) : IFileUserRepository
+namespace UserManagement.Infrastructure.Persistence.Repositories;
+
+internal sealed class FileUserRepository(IFileDbContext context, IFileAuditWriter audit,
+  ICsvSerializer<UserProfileRecord> profileSerializer, ICsvSerializer<CredentialRecord> credentialSerializer)
+  : IFileUserRepository
 {
   public async Task<IReadOnlyList<User>> GetAllAsync(CancellationToken ct)
   {
-    var state = await _context.ReadStateAsync(ct);
-    var profileById = state.Users.ToDictionary(x => x.UserId);
-
-    var result = new List<User>();
-    foreach (var credentialRecord in state.Credentials)
+    var state = await context.ReadStateAsync(ct);
+    var profilesById = new Dictionary<Guid, UserProfileRecord>();
+    foreach (var profile in state.Users)
     {
-      if (profileById.TryGetValue(credentialRecord.UserId, out var profileRecord))
-        result.Add(UserMapper.ToUser(credentialRecord, profileRecord));
+      if (profile.UserId == Guid.Empty || !profilesById.TryAdd(profile.UserId, profile))
+      {
+        throw new FormatException("User data contains invalid or duplicate profile identifiers.");
+      }
     }
-    return result;
+
+    var credentialIds = new HashSet<Guid>();
+    var users = new List<User>();
+    foreach (var credential in state.Credentials)
+    {
+      if (credential.UserId == Guid.Empty || !credentialIds.Add(credential.UserId))
+      {
+        throw new FormatException("User data contains invalid or duplicate credential identifiers.");
+      }
+
+      if (profilesById.TryGetValue(credential.UserId, out var profile))
+      {
+        users.Add(credential.ToUser(profile));
+      }
+    }
+
+    return users;
   }
 
   public async Task<User?> GetByIdAsync(Guid id, CancellationToken ct)
   {
-    var state = await _context.ReadStateAsync(ct);
-    var credential = state.Credentials.FirstOrDefault(x => x.UserId == id);
-    if (credential is null) return null;
-
-    var profileRecord = state.Users.FirstOrDefault(x => x.UserId == id);
-    if (profileRecord is null) return null;
-
-    return UserMapper.ToUser(credential, profileRecord);
+    var state = await context.ReadStateAsync(ct);
+    var pair = state.FindUniqueUser(id);
+    return pair is { } user ? user.Credential.ToUser(user.Profile) : null;
   }
 
   public async Task<User?> GetByUsernameAsync(string username, CancellationToken ct)
   {
-    var state = await _context.ReadStateAsync(ct);
+    if (string.IsNullOrWhiteSpace(username))
+    {
+      return null;
+    }
+
+    var state = await context.ReadStateAsync(ct);
     var name = username.Trim();
-    var matches = state.Credentials.Where(x => StringComparer.OrdinalIgnoreCase.Equals(x.UserName, name))
+    var matches = state.Credentials.Where(item => StringComparer.OrdinalIgnoreCase.Equals(item.UserName, name))
       .Take(2).ToArray();
     if (matches.Length != 1)
     {
       return null;
     }
 
-    var credential = matches[0];
-    var profileRecord = state.Users.FirstOrDefault(x => x.UserId == credential.UserId);
-    if (profileRecord is null) return null;
-
-    return UserMapper.ToUser(credential, profileRecord);
+    var pair = state.FindUniqueUser(matches[0].UserId);
+    return pair is { } user ? user.Credential.ToUser(user.Profile) : null;
   }
 
-  public Task<Guid> AddUserAsync(User user, CancellationToken ct)
+  public async Task<Guid> CreateAsync(User user, CancellationToken ct)
   {
     if (user.Id == Guid.Empty || user.Profile?.UserId != user.Id || user.Credential?.UserId != user.Id)
     {
       throw new ArgumentException("User, profile and credential must share a non-empty ID.", nameof(user));
     }
 
-    return _context.WithWriteLockAsync(state =>
+    var actor = audit.GetActor();
+    var entry = await context.WithWriteLockAsync(state =>
     {
-      if (state.Users.Any(profile => profile.UserId == user.Id))
+      if (state.Users.Any(profile => profile.UserId == user.Id) ||
+          state.Credentials.Any(credential => credential.UserId == user.Id))
       {
-        throw new InvalidOperationException("User already exists.");
-      }
-
-      if (state.Credentials.Any(credential => credential.UserId == user.Id))
-      {
-        throw new InvalidOperationException("User credentials already exist.");
+        throw new UserIdConflictException();
       }
 
       var name = user.Credential.UserName.Trim();
@@ -74,10 +86,17 @@ internal class FileUserRepository(IFileDbContext _context, IFileAuditWriter _aud
         throw new UserNameConflictException();
       }
 
-      state.Users.Add(user.Profile.ToProfileRecord());
-      state.Credentials.Add(user.Credential.ToCredentialRecord());
-      return Task.FromResult(user.Id);
+      var profile = CsvRowFormat.NormalizeRecord(profileSerializer, user.Profile.ToProfileRecord());
+      var credential = CsvRowFormat.NormalizeRecord(credentialSerializer, user.Credential.ToCredentialRecord());
+      state.Users.Add(profile);
+      state.Credentials.Add(credential);
+
+      return Task.FromResult(UserRecordMappings.CreateAuditEntry(user.Id, actor, ChangeType.Create,
+        string.Empty, UserRecordMappings.Snapshot(credential, profile), DateTime.UtcNow));
     }, ct);
+
+    await audit.WriteCommittedAsync([entry]);
+    return user.Id;
   }
 
   public async Task<Result<string>> UpdateAsync(UserProfile profile, string userName, string? newPasswordHash,
@@ -88,18 +107,19 @@ internal class FileUserRepository(IFileDbContext _context, IFileAuditWriter _aud
       throw new ArgumentException("User ID must not be empty.", nameof(profile));
     }
 
-    UserAuditEntry? auditEntry = null;
-    var result = await _context.WithWriteLockAsync(state =>
+    var actor = audit.GetActor();
+    var entries = new List<UserAuditEntry>();
+    var result = await context.WithWriteLockAsync(state =>
     {
-      var currentProfile = state.Users.FirstOrDefault(item => item.UserId == profile.UserId);
-      var currentCredential = state.Credentials.FirstOrDefault(item => item.UserId == profile.UserId);
-      if (currentProfile is null || currentCredential is null)
+      if (state.FindUniqueUser(profile.UserId) is not { } pair)
       {
-        return Task.FromResult(Result<string>.Fail(ErrorType.NotFound, "User not found."));
+        return Task.FromResult(Result<string>.Fail(ErrorType.NotFound, "User not found or identity is ambiguous."));
       }
 
+      var (currentCredential, currentProfile) = pair;
+      var currentUser = currentCredential.ToUser(currentProfile);
       if (expectedProfileVersion is not null &&
-          expectedProfileVersion != UserMapper.ToUser(currentCredential, currentProfile).Profile.GetProfileVersion(currentCredential.UserName))
+          expectedProfileVersion != currentUser.Profile.GetProfileVersion(currentCredential.UserName))
       {
         return Task.FromResult(Result<string>.Fail(ErrorType.Conflict, "The profile changed. Reload it before saving again."));
       }
@@ -111,83 +131,70 @@ internal class FileUserRepository(IFileDbContext _context, IFileAuditWriter _aud
         return Task.FromResult(Result<string>.Fail(ErrorType.Conflict, UserNameConflictException.ConflictMessage));
       }
 
-      var updatedProfile = profile.ToProfileRecord();
-      var updatedCredential = currentCredential with
+      var updatedProfile = CsvRowFormat.NormalizeRecord(profileSerializer, profile.ToProfileRecord());
+      var updatedCredential = CsvRowFormat.NormalizeRecord(credentialSerializer, currentCredential with
       {
         UserName = userName,
         PasswordHash = newPasswordHash ?? currentCredential.PasswordHash
-      };
+      });
 
-      state.Users[state.Users.IndexOf(currentProfile)] = updatedProfile;
-      state.Credentials[state.Credentials.IndexOf(currentCredential)] = updatedCredential;
-
-      auditEntry = new UserAuditEntry
+      var profileChanged = updatedProfile != currentProfile || updatedCredential.UserName != currentCredential.UserName;
+      var passwordChanged = updatedCredential.PasswordHash != currentCredential.PasswordHash;
+      if (profileChanged || passwordChanged)
       {
-        AuditId = Guid.NewGuid(),
-        UserId = profile.UserId,
-        ChangedAtUtc = DateTime.UtcNow,
-        ChangedByUserName = userName,
-        Type = ChangeType.UpdateProfile,
-        OldSnapshotJson = UserMapper.Snapshot(currentCredential, currentProfile),
-        NewSnapshotJson = UserMapper.Snapshot(updatedCredential, updatedProfile)
-      };
-      return Task.FromResult(Result<string>.Ok(profile.GetProfileVersion(userName)));
+        state.Users[state.Users.IndexOf(currentProfile)] = updatedProfile;
+        state.Credentials[state.Credentials.IndexOf(currentCredential)] = updatedCredential;
+        var changedAt = DateTime.UtcNow;
+        var oldSnapshot = UserRecordMappings.Snapshot(currentCredential, currentProfile);
+        var newSnapshot = UserRecordMappings.Snapshot(updatedCredential, updatedProfile);
+        if (profileChanged)
+        {
+          entries.Add(UserRecordMappings.CreateAuditEntry(profile.UserId, actor, ChangeType.UpdateProfile,
+            oldSnapshot, newSnapshot, changedAt));
+        }
+
+        if (passwordChanged)
+        {
+          entries.Add(UserRecordMappings.CreateAuditEntry(profile.UserId, actor, ChangeType.ChangePassword,
+            oldSnapshot, newSnapshot, changedAt));
+        }
+      }
+
+      return Task.FromResult(Result<string>.Ok(profile.GetProfileVersion(name)));
     }, ct);
 
-    if (auditEntry is not null)
-      await WriteCommittedAuditAsync(auditEntry);
-
+    await audit.WriteCommittedAsync(entries);
     return result;
   }
 
   public async Task<bool> DeleteByIdAsync(Guid userId, CancellationToken ct)
   {
-    if (userId == Guid.Empty) return false;
-
-    string? oldSnapshot = null;
-
-    var deleted = await _context.WithWriteLockAsync(state =>
+    if (userId == Guid.Empty)
     {
-      var userProfile = state.Users.FirstOrDefault(x => x.UserId == userId);
-      var credential = state.Credentials.FirstOrDefault(x => x.UserId == userId);
-      if (userProfile is null || credential is null)
+      return false;
+    }
+
+    var actor = audit.GetActor();
+    var entry = await context.WithWriteLockAsync<UserAuditEntry?>(state =>
+    {
+      if (state.FindUniqueUser(userId) is not { } pair)
       {
-        return Task.FromResult(false);
+        return Task.FromResult<UserAuditEntry?>(null);
       }
 
-      oldSnapshot = UserMapper.Snapshot(credential, userProfile);
-      state.Users.Remove(userProfile);
-      state.Credentials.Remove(credential);
-
-      return Task.FromResult(true);
+      var snapshot = UserRecordMappings.Snapshot(pair.Credential, pair.Profile);
+      state.Users.Remove(pair.Profile);
+      state.Credentials.Remove(pair.Credential);
+      return Task.FromResult<UserAuditEntry?>(UserRecordMappings.CreateAuditEntry(userId, actor, ChangeType.DeleteUser,
+        snapshot, string.Empty, DateTime.UtcNow));
     }, ct);
 
-    if (!deleted) return false;
-
-    var auditEntry = new UserAuditEntry
+    if (entry is null)
     {
-      AuditId = Guid.NewGuid(),
-      UserId = userId,
-      ChangedAtUtc = DateTime.UtcNow,
-      ChangedByUserName = "system",
-      Type = ChangeType.DeleteUser,
-      OldSnapshotJson = oldSnapshot ?? string.Empty,
-      NewSnapshotJson = string.Empty
-    };
+      return false;
+    }
 
-    await WriteCommittedAuditAsync(auditEntry);
+    await audit.WriteCommittedAsync([entry]);
     return true;
-  }
-
-  private async Task WriteCommittedAuditAsync(UserAuditEntry entry)
-  {
-    try
-    {
-      await _audit.WriteUserAuditAsync(entry, CancellationToken.None);
-    }
-    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
-    {
-      throw new UserAuditWriteException(ex);
-    }
   }
 }

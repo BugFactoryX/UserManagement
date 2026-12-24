@@ -1,5 +1,5 @@
 ﻿namespace UserManagement.Application;
 
-internal class AssemblyMarker : INotification
+internal class AssemblyMarker
 {
 }

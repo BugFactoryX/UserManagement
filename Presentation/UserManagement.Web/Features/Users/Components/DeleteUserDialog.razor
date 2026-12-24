@@ -1,0 +1,33 @@
+﻿
+
+<TelerikWindow Modal="true" Visible="@Visible"
+               VisibleChanged="@VisibleChanged"
+               Width="420px">
+    <WindowTitle>Confirmation</WindowTitle>
+
+    <WindowContent>
+        Are you sure you want to delete this user?
+        <div style="margin-top:8px;">
+            <b>@User?.UserName</b>
+        </div>
+
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+            <TelerikButton ThemeColor="ThemeColor.Light" Enabled="@(!IsDeleting)" OnClick="@OnCancel">
+                Cancel
+            </TelerikButton>
+
+            <TelerikButton ThemeColor="ThemeColor.Error" Enabled="@(!IsDeleting)" OnClick="@OnConfirm">
+                @(IsDeleting ? "Deleting..." : "Delete")
+            </TelerikButton>
+        </div>
+    </WindowContent>
+</TelerikWindow>
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public bool IsDeleting { get; set; }
+    [Parameter] public EventCallback<bool> VisibleChanged { get; set; }
+    [Parameter] public UserGridViewModel? User { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnCancel { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnConfirm { get; set; }
+}

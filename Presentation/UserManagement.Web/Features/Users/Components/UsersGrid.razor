@@ -1,0 +1,109 @@
+﻿<TelerikButton ThemeColor="ThemeColor.Info"
+               Enabled="@(ActionsEnabled && Items.Count > 0 && !isExporting)"
+               OnClick="@ExportXmlAsync">
+    Export XML
+</TelerikButton>
+
+@if (exportError is not null)
+{
+    <div class="text-danger" role="alert">@exportError</div>
+}
+
+<TelerikGrid TItem="UserGridViewModel"
+             Data="@Items"
+             Pageable="true"
+             PageSize="8"
+             Sortable="true"
+             Resizable="true"
+             FilterMode="@GridFilterMode.FilterRow"
+             FilterRowDebounceDelay="0"
+             @ref="_grid">
+
+    <GridColumns>
+        <GridColumn Field="@nameof(UserGridViewModel.UserName)" Title="Username" />
+        <GridColumn Field="@nameof(UserGridViewModel.Email)" Title="Email" />
+        <GridColumn Field="@nameof(UserGridViewModel.FullName)" Title="Full Name" />
+        <GridColumn Field="@nameof(UserGridViewModel.BirthPlace)" Title="Birth Place" />
+        <GridColumn Field="@nameof(UserGridViewModel.City)" Title="City" />
+
+        <GridColumn Title="Actions" Width="220px" Filterable="false" Sortable="false">
+            <Template Context="context">
+                @{
+                    var row = (UserGridViewModel)context;
+                }
+                <span style="display:flex; gap:8px; align-items:center;">
+                    <TelerikButton ThemeColor="ThemeColor.Success"
+                                   Size="ButtonSize.Small"
+                                   Enabled="@ActionsEnabled"
+                                   OnClick="@(async () => await OnEdit.InvokeAsync(row))">
+                        Edit
+                    </TelerikButton>
+
+                    <TelerikButton ThemeColor="ThemeColor.Error"
+                                   Size="ButtonSize.Small"
+                                   Enabled="@ActionsEnabled"
+                                   OnClick="@(async () => await OnDeleteRequested.InvokeAsync(row))">
+                        Delete
+                    </TelerikButton>
+                </span>
+            </Template>
+        </GridColumn>
+    </GridColumns>
+</TelerikGrid>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<UserGridViewModel> Items { get; set; } = Array.Empty<UserGridViewModel>();
+    [Parameter] public bool ActionsEnabled { get; set; } = true;
+    [Parameter, EditorRequired] public EventCallback<UserGridViewModel> OnEdit { get; set; }
+    [Parameter, EditorRequired] public EventCallback<UserGridViewModel> OnDeleteRequested { get; set; }
+    [Inject] private IMediator Mediator { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private TelerikGrid<UserGridViewModel>? _grid;
+    private bool isExporting;
+    private string? exportError;
+
+    private async Task ExportXmlAsync()
+    {
+        if (!ActionsEnabled || _grid is null || Items.Count == 0 || isExporting)
+            return;
+
+        isExporting = true;
+        exportError = null;
+
+        try
+        {
+            var state = _grid.GetState();
+            var request = new DataSourceRequest
+            {
+                Filters = state.FilterDescriptors?.ToList(),
+                Sorts = state.SortDescriptors?.ToList()
+            };
+
+            var exportDs = Items.AsQueryable().ToDataSourceResult(request);
+            var exportItems = (exportDs.Data as IEnumerable<UserGridViewModel>)?.ToList();
+            if (exportItems is null || exportItems.Count == 0)
+            {
+                exportError = "No users match the current filters.";
+                return;
+            }
+
+            var result = await Mediator.Send(exportItems.ToExportUsersXmlQuery());
+            if (!result.IsSuccess || result.Value is not { } file)
+            {
+                exportError = result.Error?.Message ?? "The XML export could not be completed.";
+                return;
+            }
+
+            await JS.InvokeVoidAsync("downloadFileFromBytes", file.FileName, file.ContentType, file.Content);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            exportError = "The XML export could not be completed.";
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+}

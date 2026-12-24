@@ -1,0 +1,49 @@
+﻿.auth-shell {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.auth-card {
+    width: min(980px, 100%);
+}
+
+.auth-stack {
+    width: 100%;
+}
+
+.auth-info,
+.auth-form {
+    padding: 28px;
+}
+
+.auth-info {
+    flex: 1 1 55%;
+    border-right: 1px solid rgba(0,0,0,0.08);
+}
+
+.auth-form {
+    flex: 1 1 45%;
+}
+
+.form-grid {
+    margin-top: 12px;
+}
+
+.auth-status {
+    margin-top: 12px;
+}
+
+@media (max-width: 900px) {
+    .auth-stack {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .auth-info {
+        border-right: none;
+        border-bottom: 1px solid rgba(0,0,0,0.08);
+    }
+}

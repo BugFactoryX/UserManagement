@@ -1,15 +1,27 @@
-﻿using UserManagement.Application.Features.Users.Commands.Add;
+﻿using UserManagement.Application.Features.Users.Commands.Update;
+using UserManagement.Application.Features.Users.Queries.GetAll;
+using UserManagement.Application.Features.Users.Queries.GetById;
+using UserManagement.Application.Features.Users.Queries.ExportUsersXml;
+using UserManagement.Application.Features.Users.Commands.Create;
 using UserManagement.Application.Features.Users.Commands.Delete;
 using Microsoft.AspNetCore.Authorization;
+using UserManagement.Application.Abstractions.Persistence;
+using UserManagement.Infrastructure.Persistence.Options;
 using Microsoft.AspNetCore.Components.Authorization;
 
 namespace UserManagement.Web.DependencyInjection;
 
 public static class ServiceCollectionExtensions
 {
-  public static IServiceCollection AddWeb(this IServiceCollection services, IConfiguration cofiguration)
+  public static IServiceCollection AddWeb(this IServiceCollection services)
   {
     services.AddHttpContextAccessor();
+    services.AddOptions<FileDbOptions>()
+      .Validate<IWebHostEnvironment>((options, environment) =>
+        !IsInsideWebRoot(options.CredentialsPath, environment.WebRootPath) &&
+        !IsInsideWebRoot(options.UsersPath, environment.WebRootPath) &&
+        !IsInsideWebRoot(options.UserAuditPath, environment.WebRootPath),
+        "FileDb data paths must be outside the public web root.");
     services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
         .AddCookie(options =>
         {
@@ -50,16 +62,30 @@ public static class ServiceCollectionExtensions
     services.AddSingleton<UserSessions>();
     services.AddSingleton<SignInIpLimit>();
     services.AddScoped<CurrentUserSession>();
+    services.AddScoped<CurrentAuditActor>();
+    services.AddScoped<IUserAuditActor>(sp => sp.GetRequiredService<CurrentAuditActor>());
     services.AddScoped<AuthenticationStateProvider, UserSessionAuthenticationStateProvider>();
     services.AddScoped<IWebAuthService, WebCookieAuthService>();
 
     AddAuthorizedUserRequest<GetUsersQuery, IReadOnlyList<GetUsersResponse>>(services);
     AddAuthorizedUserRequest<GetUserByIdQuery, GetUserByIdResponse>(services);
     AddAuthorizedUserRequest<ExportUsersXmlQuery, ExportFileResult>(services);
-    AddAuthorizedUserRequest<AddUserCommand, AddUserResponse>(services);
+    AddAuthorizedUserRequest<CreateUserCommand, CreateUserResponse>(services);
     AddAuthorizedUserRequest<UpdateUserCommand, UpdateUserResponse>(services);
     AddAuthorizedUserRequest<DeleteUserCommand, bool>(services);
     return services;
+  }
+
+  private static bool IsInsideWebRoot(string path, string? webRoot)
+  {
+    if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(webRoot))
+    {
+      return false;
+    }
+
+    var relative = Path.GetRelativePath(Path.GetFullPath(webRoot), Path.GetFullPath(path));
+    return !Path.IsPathRooted(relative) && relative != ".." &&
+      !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
   }
 
   private static void AddAuthorizedUserRequest<TRequest, TValue>(IServiceCollection services)

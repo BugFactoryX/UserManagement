@@ -11,24 +11,24 @@ internal class UsersCsvSerializer : ICsvSerializer<UserProfileRecord>
     var list = new List<UserProfileRecord>();
     if (string.IsNullOrWhiteSpace(content)) return list;
 
-    foreach (var line in CsvHelpers.Lines(content))
+    foreach (var line in CsvRowFormat.Lines(content))
     {
       if (line.Equals(Header, StringComparison.OrdinalIgnoreCase))
         continue;
 
       var p = line.Split(_delimiter);
       if (p.Length != 7 || !Guid.TryParse(p[0], out var userId) ||
-          !DateOnly.TryParse(p[4].Trim(), CsvHelpers.Invariant, DateTimeStyles.None, out var birthDate))
+          !DateOnly.TryParse(p[4].Trim(), CsvRowFormat.Invariant, DateTimeStyles.None, out var birthDate))
         throw new FormatException("Invalid user profile row.");
 
       list.Add(new UserProfileRecord(
           userId,
-          CsvHelpers.NormalizeCell(p[1]),
-          CsvHelpers.NormalizeCell(p[2]),
-          CsvHelpers.NormalizeCell(p[3]),
+          CsvRowFormat.NormalizeCell(p[1]),
+          CsvRowFormat.NormalizeCell(p[2]),
+          CsvRowFormat.NormalizeCell(p[3]),
           birthDate,
-          CsvHelpers.NormalizeCell(p[5]),
-          CsvHelpers.NormalizeCell(p[6])
+          CsvRowFormat.NormalizeCell(p[5]),
+          CsvRowFormat.NormalizeCell(p[6])
       ));
     }
     return list;
@@ -46,6 +46,6 @@ internal class UsersCsvSerializer : ICsvSerializer<UserProfileRecord>
   public string SerializeHeaderOnly() => Header + "\n";
 
   public string SerializeLine(UserProfileRecord item)
-      => CsvHelpers.JoinRow(_delimiter, item.UserId.ToString(), item.Email, item.LastName, item.FirstName,
-        item.BirthDate.ToString("yyyy-MM-dd", CsvHelpers.Invariant), item.BirthPlace, item.City);
+      => CsvRowFormat.JoinRow(_delimiter, item.UserId.ToString(), item.Email, item.LastName, item.FirstName,
+        item.BirthDate.ToString("yyyy-MM-dd", CsvRowFormat.Invariant), item.BirthPlace, item.City);
 }

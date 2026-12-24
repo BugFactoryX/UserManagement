@@ -1,21 +1,33 @@
-﻿namespace UserManagement.Infrastructure.Persistence.Repositories.Audit;
+namespace UserManagement.Infrastructure.Persistence.Repositories.Audit;
 
-internal class FileAuditWriter(IFileDbContext _context) : IFileAuditWriter
+internal sealed class FileAuditWriter(IFileDbContext context, IUserAuditActor? currentActor = null) : IFileAuditWriter
 {
-  public async Task WriteUserAuditAsync(UserAuditEntry AuditEntry, CancellationToken ct)
+  public string GetActor() => currentActor?.UserName ?? "system";
+
+  public async Task WriteCommittedAsync(IReadOnlyList<UserAuditEntry> entries)
   {
-    if (AuditEntry is null) throw new ArgumentNullException(nameof(AuditEntry));
+    if (entries.Count == 0)
+    {
+      return;
+    }
 
-    var auditRecord = new UserAuditRecord(
-        AuditId: AuditEntry.AuditId == Guid.Empty ? Guid.NewGuid() : AuditEntry.AuditId,
-        UserId: AuditEntry.UserId,
-        ChangedAtUtc: AuditEntry.ChangedAtUtc == default ? DateTime.UtcNow : AuditEntry.ChangedAtUtc,
-        ChangedByUserName: AuditEntry.ChangedByUserName,
-        ChangeType: AuditEntry.Type, 
-        OldSnapshotJson: AuditEntry.OldSnapshotJson ?? string.Empty,
-        NewSnapshotJson: AuditEntry.NewSnapshotJson ?? string.Empty
-    );
+    var records = entries.Select(entry => new UserAuditRecord(
+      AuditId: entry.AuditId == Guid.Empty ? Guid.NewGuid() : entry.AuditId,
+      UserId: entry.UserId,
+      ChangedAtUtc: entry.ChangedAtUtc == default ? DateTime.UtcNow : entry.ChangedAtUtc,
+      ChangedByUserName: entry.ChangedByUserName,
+      ChangeType: entry.Type,
+      OldSnapshotJson: entry.OldSnapshotJson ?? string.Empty,
+      NewSnapshotJson: entry.NewSnapshotJson ?? string.Empty)).ToArray();
 
-    await _context.AppendAuditAsync(auditRecord, ct);
+    try
+    {
+      // The paired data write has committed. Caller cancellation must not skip the audit.
+      await context.AppendAuditAsync(records, CancellationToken.None);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+    {
+      throw new UserAuditWriteException(ex);
+    }
   }
 }

@@ -1,6 +1,6 @@
 ﻿namespace UserManagement.Infrastructure.Persistence.Csv;
 
-internal class CredentialsCsvSerializer: ICsvSerializer<CredentialRecord>
+internal class CredentialsCsvSerializer : ICsvSerializer<CredentialRecord>
 {
   private readonly string _delimiter;
   public CredentialsCsvSerializer(string delimiter) => _delimiter = delimiter;
@@ -11,7 +11,7 @@ internal class CredentialsCsvSerializer: ICsvSerializer<CredentialRecord>
     var list = new List<CredentialRecord>();
     if (string.IsNullOrWhiteSpace(content)) return list;
 
-    foreach (var line in CsvHelpers.Lines(content))
+    foreach (var line in CsvRowFormat.Lines(content))
     {
       if (line.Equals(Header, StringComparison.OrdinalIgnoreCase))
         continue;
@@ -24,8 +24,8 @@ internal class CredentialsCsvSerializer: ICsvSerializer<CredentialRecord>
 
       list.Add(new CredentialRecord(
           userId,
-          CsvHelpers.NormalizeCell(p[1]),
-          CsvHelpers.NormalizeCell(p[2])
+          CsvRowFormat.NormalizeCell(p[1]),
+          CsvRowFormat.NormalizeCell(p[2])
       ));
     }
     return list;
@@ -43,5 +43,5 @@ internal class CredentialsCsvSerializer: ICsvSerializer<CredentialRecord>
   public string SerializeHeaderOnly() => Header + "\n";
 
   public string SerializeLine(CredentialRecord item)
-      => CsvHelpers.JoinRow(_delimiter, item.UserId.ToString(), item.UserName, item.PasswordHash);
+      => CsvRowFormat.JoinRow(_delimiter, item.UserId.ToString(), item.UserName, item.PasswordHash);
 }

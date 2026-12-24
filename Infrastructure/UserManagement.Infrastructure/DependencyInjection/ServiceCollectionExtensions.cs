@@ -1,12 +1,12 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
-using UserManagement.Infrastructure.SeedGenerators;
+using UserManagement.Infrastructure.Persistence.Seeding;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace UserManagement.Infrastructure.DependencyInjection;
 
 public static class ServiceCollectionExtensions
 {
-  public static IServiceCollection AddInfrastructor(this IServiceCollection services, IConfiguration configuration,
+  public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration,
     bool seedDemoUsers = false)
   {
     var fileDbSection = configuration.GetSection("FileDb");
@@ -32,10 +32,10 @@ public static class ServiceCollectionExtensions
       o.UsersPath = NormalizeFilePath(o.UsersPath, nameof(o.UsersPath));
       o.UserAuditPath = NormalizeFilePath(o.UserAuditPath, nameof(o.UserAuditPath));
     });
-    
-    services.AddSingleton(sp => new CredentialsCsvSerializer(sp.GetRequiredService<IOptions<FileDbOptions>>().Value.Delimiter));
-    services.AddSingleton(sp => new UsersCsvSerializer(sp.GetRequiredService<IOptions<FileDbOptions>>().Value.Delimiter));
-    services.AddSingleton(sp => new AuditCsvSerializer(sp.GetRequiredService<IOptions<FileDbOptions>>().Value.Delimiter));
+
+    services.AddSingleton<ICsvSerializer<CredentialRecord>>(sp => new CredentialsCsvSerializer(sp.GetRequiredService<IOptions<FileDbOptions>>().Value.Delimiter));
+    services.AddSingleton<ICsvSerializer<UserProfileRecord>>(sp => new UsersCsvSerializer(sp.GetRequiredService<IOptions<FileDbOptions>>().Value.Delimiter));
+    services.AddSingleton<ICsvSerializer<UserAuditRecord>>(sp => new AuditCsvSerializer(sp.GetRequiredService<IOptions<FileDbOptions>>().Value.Delimiter));
     services.TryAddSingleton(TimeProvider.System);
     services.AddSingleton<IPasswordHasher, PasswordHasher>();
     services.AddSingleton<LoginFailureLimiter>();

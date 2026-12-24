@@ -1,0 +1,88 @@
+@page "/users/new"
+@attribute [Authorize]
+@using UserManagement.Application.Abstractions.Persistence
+
+<h3>New user</h3>
+
+<UserDetailsForm Model="model"
+                 BirthDate="birthDate"
+                 BirthDateChanged="OnBirthDateChanged"
+                 IsSaving="isSaving"
+                 CanSave="@(!wasCreated)"
+                 SaveMessage="@saveMessage"
+                 SaveError="@saveError"
+                 ValidationErrors="@validationErrors"
+                 PrimaryButtonText="Create"
+                 OnBack="GoBack"
+                 OnSave="CreateAsync" />
+
+@code {
+    private readonly UserEditorModel model = new();
+    private DateTime birthDate = DateTime.Today;
+    private bool isSaving;
+    private bool wasCreated;
+    private string? saveError;
+    private string? saveMessage;
+    private IReadOnlyDictionary<string, string[]>? validationErrors;
+
+    [Inject] private IMediator Mediator { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private void OnBirthDateChanged(DateTime value) => birthDate = value;
+
+    private async Task CreateAsync()
+    {
+        if (isSaving || wasCreated)
+        {
+            return;
+        }
+
+        isSaving = true;
+        saveError = null;
+        saveMessage = null;
+        validationErrors = null;
+
+        try
+        {
+            var command = model.ToCreateUserCommand(DateOnly.FromDateTime(birthDate));
+            var result = await Mediator.Send(command);
+
+            if (result.IsSuccess)
+            {
+                wasCreated = true;
+                model.Password = string.Empty;
+                saveMessage = "Created successfully.";
+                Nav.NavigateTo("/users");
+                return;
+            }
+
+            if (result.Error?.Type == ErrorType.Validation)
+            {
+                validationErrors = result.Error.ValidationErrors;
+                return;
+            }
+
+            saveError = result.Error?.Message ?? "Create failed.";
+        }
+        catch (UserAuditWriteException ex)
+        {
+            wasCreated = true;
+            model.Password = string.Empty;
+            saveError = ex.Message + " Return to the user list before trying again.";
+        }
+        catch (FormatException)
+        {
+            saveError = "User data could not be saved in the current CSV format.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            saveError = "User data is temporarily unavailable. Reload the page before retrying.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void GoBack() => Nav.NavigateTo("/users");
+}
